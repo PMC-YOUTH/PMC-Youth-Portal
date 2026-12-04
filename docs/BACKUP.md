@@ -13,7 +13,7 @@ Supabase 免费方案：资料库备份**不能下载**，一星期内使用者�
 平时的手动备份：管理员在后台「网站设定」→「导出资料」→「下载全部资料（CSV）」。
 要开启每周自动备份：先完成下面的「第一次设定」，再把 `backup.yml` 里 `schedule` 两行前面的 `#` 拿掉。
 
-注意：Public repo 连续 60 天没有 commit，GitHub 会自动停用排程。收到 GitHub 的提醒信时，到 Actions 页面按 **Enable workflow**。
+Public repo 连续 60 天没有 commit，GitHub 会自动停用排程。防暂停排程每次跑完会用 GitHub API 重新启用自己，所以不会被停用。如果还是收到 GitHub 的提醒信，到 Actions 页面按 **Enable workflow** 即可。
 
 ## 第一次设定（用户自己做，手机浏览器可以）
 

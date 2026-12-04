@@ -1,7 +1,7 @@
 # 保持 Supabase 免费专案活跃：免费方案一星期内「使用者查询」太少会被暂停。
 # 每天呼叫一次 ping 和首页公开资料（都是匿名可用的 RPC，用的是本来就公开的 publishable key）。
 # 呼叫失败（例如专案已被暂停）这个工作会失败，GitHub 会寄 Email 通知 repo 拥有者。
-# 注意：Public repo 连续 60 天没有任何 commit，GitHub 会自动停用排程；收到 GitHub 的提醒信时，到 Actions 页面按「Enable workflow」即可。
+# Public repo 连续 60 天没有 commit，GitHub 会自动停用排程：所以每次跑完都用 GitHub API 重新启用这个排程（会重新计算 60 天，不用 commit）。
 name: Keep Supabase awake
 
 on:
@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: write   # 只用来重新启用这个排程
 
 jobs:
   ping:
@@ -35,3 +36,7 @@ jobs:
               fi
             done
           done
+      - name: 重新启用排程（避免 60 天没有 commit 被 GitHub 停用）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable" && echo "已重新启用 keepalive.yml"
