@@ -3,7 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>播青｜管理系统</title>
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
@@ -298,7 +298,7 @@
       .submission-grid { grid-template-columns: repeat(3, 1fr); }
     }
     @media (max-width: 760px) {
-      .topbar { padding: 0 12px; gap: 8px; }
+      .topbar { padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); height: calc(58px + env(safe-area-inset-top)); gap: 8px; }
       .rs-table { min-width: 860px; }
       .brand span:last-child { display: none; }
       .brand { flex-shrink: 0; }
@@ -309,10 +309,13 @@
       .top-actions > :first-child { margin-left: auto; }
       #topUser { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .layout { display: block; }
-      .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; width: 100%; display: flex; overflow-x: auto; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); z-index: 40; }
-      .menu-btn { flex-direction: column; gap: 3px; font-size: 11px; padding: 7px 8px; min-width: 62px; margin: 0; width: auto; align-items: center; text-align: center; white-space: nowrap; }
+      .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; width: 100%; display: flex; overflow-x: auto; padding: 8px max(8px, env(safe-area-inset-left)) calc(14px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right)); scrollbar-width: none; z-index: 40; }
+      /* iPhone：底部选单避开 Home 指示条（系统手势区），按钮加大比较好按 */
+      .sidebar::-webkit-scrollbar { display: none; }
+      .menu-btn { flex-direction: column; justify-content: center; gap: 5px; font-size: 12.5px; padding: 10px 10px; min-width: 76px; min-height: 60px; margin: 0; width: auto; align-items: center; text-align: center; white-space: nowrap; flex-shrink: 0; }
+      .menu-btn svg { width: 23px; height: 23px; }
       .menu-btn.active { background: rgba(255,255,255,.16); color: #fff; }
-      .content { padding: 18px 14px 100px; }
+      .content { padding: 18px max(14px, env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
       .page-title { font-size: 19px; }
       .stats-grid { grid-template-columns: 1fr 1fr; }
       .dash-grid { grid-template-columns: 1fr; }
@@ -322,7 +325,7 @@
       .ministry-box.full { grid-column: auto; }
       .mc-timeline { grid-template-columns: 1fr; }
       .modal-overlay { align-items: flex-end; padding: 0; }
-      .modal { max-height: 92vh; border-radius: 18px 18px 0 0; padding: 18px; }
+      .modal { max-height: 92vh; border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
       .modal-header { top: -18px; margin: -18px -18px 14px; padding: 14px 18px 10px; }
       #mcSearch { width: 100% !important; }
     }
