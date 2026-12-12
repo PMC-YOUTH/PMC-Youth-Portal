@@ -1399,5 +1399,9 @@
 "只有管理员：「网站设定」→「导出资料」→「下载全部资料（CSV）」。": "Administrators only: \"Website settings\" → \"Export data\" → \"Download all data (CSV)\".",
 "会下载一个 ZIP，里面每张资料表一个 CSV，可以用 Excel 打开；「说明.txt」记录导出时间和每张表的笔数。": "You get a ZIP with one CSV per table that opens in Excel; \"说明.txt\" records the export time and the row count of each table.",
 "资料里有契友个资和财政资料，请存在安全的地方，不要随便转传。": "It contains members' personal data and finance data, so keep it somewhere safe and don't forward it.",
-"不能导出这张表。": "This table can't be exported."
+"不能导出这张表。": "This table can't be exported.",
+"上一届资料": "Previous term",
+"的事工可以修改到": "ministry data can be edited until",
+"，之后会锁成只读。": ", then it becomes read-only.",
+"的事工已锁成只读，如需修改请联系管理员。": "ministry data is now read-only. Contact an admin if it needs changes."
 }

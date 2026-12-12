@@ -22,6 +22,7 @@ test.before(async () => {
   U.mFaith = await ins('信仰组', '信仰组的事工', cy, { budget: 100 });
   U.mWit = await ins('见证组', '见证组的事工');
   U.mOld = await ins('信仰组', '去年的事工', cy - 1);
+  U.mOlder = await ins('信仰组', '前年的事工', cy - 2);
 });
 test.after(async () => { if (db) await db.stop(); });
 
@@ -55,7 +56,8 @@ test('年度计划：自己组可以新增（序号自动编），别组不行�
     await fails(c, 'select public.save_ministry_plan($1)', [plan({ group: '见证组' })], /不能查看其他组/);
     await fails(c, 'select public.save_ministry_plan($1)', [plan({ category: '乱写' })], /类别不正确/);
     await fails(c, 'select public.save_ministry_plan($1)', [plan({ ministryId: U.mWit })], /不能查看其他组/);
-    await fails(c, 'select public.save_ministry_plan($1)', [plan({ ministryId: U.mOld, year: String(cy - 1) })], /已锁定为只读/);
+    // 上一届在 1 月 31 日前还有宽限期，所以这里用两届前的资料测试「锁定」（宽限期另有测试：handover_grace.test.js）
+    await fails(c, 'select public.save_ministry_plan($1)', [plan({ ministryId: U.mOlder, year: String(cy - 2) })], /已锁定为只读/);
   });
   await assert.rejects(rpc(U.old, 'select public.save_ministry_plan($1)', [plan()]), /只能查看/);
   assert.strictEqual((await rpc(U.sys, 'select public.save_ministry_plan($1)', [plan({ ministryId: U.mOld, year: String(cy - 1), name: '管理员改的' })])).success, true, '管理员可以改上一届');
