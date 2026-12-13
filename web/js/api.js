@@ -242,6 +242,8 @@
         attendance: d.attendance == null ? '' : String(d.attendance), counter: d.counter || '', remark: d.remark || '' } });
     }),
 
+    getLatestOffering: safe(async function () { return rpc('get_latest_offering'); }),
+
     /* ---------- 财政 ---------- */
     getFinanceData: safe(async function (_t, year) { return rpc('get_finance_data', { p_year: Number(year) || 0 }); }),
     saveFinanceTxn: safe(async function (_t, d) {

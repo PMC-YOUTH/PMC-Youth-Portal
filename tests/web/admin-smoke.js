@@ -35,7 +35,10 @@ const evt = { '节目编号': 'EVT-0001', '日期': today + 'T00:00:00', '节目
   '公开显示': '是', '负责组': '信仰组', '领会': '张三', '经节手册': '', '领唱/助唱': '', '司琴/吉他手': '', '电脑控制员': '', '招待员': '' };
 // 节目名称故意放会执行代码的 HTML：画面上只能显示文字，不能执行（XSS 回归测试）
 const evil = Object.assign({}, evt, { '节目编号': 'EVT-0002', '节目名称': '<img src=x onerror="window.__xss=1">' });
-const adminEvents = { success: true, events: [evt, evil], roster: [], swaps: [], perms: session.perms };
+// 以前年份的节目：总览「节目总数」只算当届（termYear 2026），不能算进去
+const oldEvt = Object.assign({}, evt, { '节目编号': 'EVT-0003', '日期': '2020-01-04T00:00:00', '节目名称': '以前的聚会' });
+const adminEvents = { success: true, events: [evt, evil, oldEvt], roster: [], swaps: [], perms: session.perms };
+const latestOffering = { success: true, offering: { date: '2026-12-05', eventName: '青年团契聚会', attendance: 35, amount: 120 } };
 const publicData = { success: true, weekEvents: [], monthEvents: [], reports: [], logoUrl: '', bannerUrl: '', heroTitle: '', heroSubtitle: '',
   weeks: [{ label: '本周', offset: 0, start: today, end: today, events: [Object.assign({}, evt, { '日期': today + ' 00:00:00', extraRoster: [{ role: '音响', name: '李四' }] })] }] };
 
@@ -68,6 +71,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       if (fn === 'get_my_session') return route.fulfill({ json: session });
       if (fn === 'list_accounts') return route.fulfill({ json: accounts });
       if (fn === 'get_admin_events') return route.fulfill({ json: adminEvents });
+      if (fn === 'get_latest_offering') return route.fulfill({ json: latestOffering });
       if (fn === 'list_feedback') return route.fulfill({ json: { success: true, feedback: [] } });
       if (fn === 'list_members') return route.fulfill({ json: { success: true, ageLimit: 0, members: [
         { '契友编号': 'CY-0001', '姓名': '测试契友', '称呼': '测试契友', '状态': 'ACTIVE', '入会状态': '未入会', '小组': '', '生日': '', '年龄': '' }] } });
@@ -135,6 +139,11 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   await page.waitForTimeout(500);
   if (!rpcCalls.includes('get_admin_events')) fail('登入后没有载入节目');
   const hasEvent = await page.evaluate(() => document.body.textContent.includes('测试聚会'));
+  // 总览：节目总数只算当届；上次聚会人数 / 奉献来自 get_latest_offering
+  const dash = await page.evaluate(() => ['statEvents', 'statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText));
+  const wantEvents = today.startsWith('2026') ? '2' : '0';
+  if (dash[0] !== wantEvents) fail('节目总数应该只算 2026 届：' + dash[0]);
+  if (dash[1] !== '35' || dash[2].replace(/\s+/g, '') !== 'RM120.00' || !/05\/12\/2026/.test(dash[3])) fail('总览上次聚会 / 奉献不对：' + dash.join(' | '));
   if (!hasEvent) fail('节目列表没有显示测试节目');
   const extra = await page.evaluate(() => ({ m: document.body.textContent.includes('测试契友'), link: JSON.stringify(adminData && adminData.meetings || []) }));
   if (!extra.m) fail('契友名单没有显示');

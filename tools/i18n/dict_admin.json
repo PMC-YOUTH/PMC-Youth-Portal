@@ -1403,5 +1403,8 @@
 "上一届资料": "Previous term",
 "的事工可以修改到": "ministry data can be edited until",
 "，之后会锁成只读。": ", then it becomes read-only.",
-"的事工已锁成只读，如需修改请联系管理员。": "ministry data is now read-only. Contact an admin if it needs changes."
+"的事工已锁成只读，如需修改请联系管理员。": "ministry data is now read-only. Contact an admin if it needs changes.",
+"上次聚会人数": "Last meeting attendance",
+"上次奉献": "Last offering",
+"还没有奉献纪录": "No offering records yet"
 }
