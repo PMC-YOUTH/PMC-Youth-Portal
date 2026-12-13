@@ -143,6 +143,10 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const dash = await page.evaluate(() => ['statEvents', 'statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText));
   const wantEvents = today.startsWith('2026') ? '2' : '0';
   if (dash[0] !== wantEvents) fail('节目总数应该只算 2026 届：' + dash[0]);
+  // 当届还没有奉献纪录：显示 0
+  const zero = await page.evaluate(() => { const keep = lastOffering; lastOffering = { success: true, termYear: 2027, offering: null }; renderLastOffering();
+    const r = ['statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText); lastOffering = keep; renderLastOffering(); return r; });
+  if (zero[0] !== '0' || zero[1].replace(/\s+/g, '') !== 'RM0.00' || !/2027 届\s*还没有奉献纪录/.test(zero[2])) fail('当届没有奉献时应该显示 0：' + zero.join(' | '));
   if (dash[1] !== '35' || dash[2].replace(/\s+/g, '') !== 'RM120.00' || !/05\/12\/2026/.test(dash[3])) fail('总览上次聚会 / 奉献不对：' + dash.join(' | '));
   if (!hasEvent) fail('节目列表没有显示测试节目');
   const extra = await page.evaluate(() => ({ m: document.body.textContent.includes('测试契友'), link: JSON.stringify(adminData && adminData.meetings || []) }));

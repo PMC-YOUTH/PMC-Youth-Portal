@@ -40,3 +40,12 @@ test('卸任、匿名不能看', async () => {
   await assert.rejects(rpc(U.old, 'select public.get_latest_offering()'), /只能查看/);
   await assert.rejects(rpc(null, 'select public.get_latest_offering()'), /permission denied/);
 });
+
+test('只算当届：奉献纪录都是上一年的话回传 null（画面显示 0）', async () => {
+  await db.client.query("update public.offerings set offering_date = offering_date - interval '1 year'");
+  try {
+    assert.strictEqual((await rpc(U.faith, 'select public.get_latest_offering()')).offering, null);
+  } finally {
+    await db.client.query("update public.offerings set offering_date = offering_date + interval '1 year'");
+  }
+});

@@ -1323,10 +1323,14 @@
     if (!show) return;
     const o = lastOffering && lastOffering.offering;
     const when = o ? formatDate(o.date) + ' ' + weekdayName(parseDay(o.date)) : '';
-    document.getElementById('statLastAttendance').innerText = o && o.attendance != null ? o.attendance : '—';
-    document.getElementById('statLastOffering').innerHTML = o ? '<small>RM</small>' + escapeHtml(Number(o.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : '—';
-    document.getElementById('statLastAttendanceDate').innerText = o ? when : (lastOffering ? '还没有奉献纪录' : '');
-    document.getElementById('statLastOfferingDate').innerText = o ? when : (lastOffering ? '还没有奉献纪录' : '');
+    // 只算当届：当届还没有奉献纪录时显示 0
+    const none = lastOffering && !o, ty = Number(lastOffering && lastOffering.termYear) || '';
+    const amt = o ? Number(o.amount) : 0;
+    document.getElementById('statLastAttendance').innerText = o && o.attendance != null ? o.attendance : (none ? '0' : '—');
+    document.getElementById('statLastOffering').innerHTML = (o || none) ? '<small>RM</small>' + escapeHtml(amt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : '—';
+    const sub = o ? escapeHtml(when) : (none ? (ty ? '<span>' + ty + ' 届</span> ' : '') + '<span>还没有奉献纪录</span>' : '');
+    document.getElementById('statLastAttendanceDate').innerHTML = sub;
+    document.getElementById('statLastOfferingDate').innerHTML = sub;
     if ((lastOffering && !refresh) || lastOfferingLoading) return;
     lastOfferingLoading = true;
     google.script.run
