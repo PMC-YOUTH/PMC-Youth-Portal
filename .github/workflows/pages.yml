@@ -30,12 +30,15 @@ jobs:
       - name: 组合网站
         run: |
           set -eu
+          # 自己的 JS 加上版本号（?v=commit），避免浏览器用到旧的快取：新页面配旧 api.js 会出现「这个功能还在搬移中」
+          bust() { sed -i -E 's#(src="(config\.js|js/[^"?]+\.js))"#\1?v='"$2"'"#g' "$1"/*.html; }
           mkdir -p _site/dev
           # 测试版：main
           git archive origin/main web | tar -x -C "$RUNNER_TEMP"
           cp -r "$RUNNER_TEMP/web/." _site/dev/
           cp _site/dev/config.dev.js _site/dev/config.js
           rm -f _site/dev/config.dev.js _site/dev/config.prod.js
+          bust _site/dev "$(git rev-parse --short origin/main)"
           # 正式版：release 分支
           if git rev-parse --verify -q origin/release >/dev/null; then
             mkdir -p "$RUNNER_TEMP/prod"
@@ -43,6 +46,7 @@ jobs:
             cp -r "$RUNNER_TEMP/prod/web/." _site/
             cp _site/config.prod.js _site/config.js
             rm -f _site/config.dev.js _site/config.prod.js
+            bust _site "$(git rev-parse --short origin/release)"
             echo "正式版：release $(git rev-parse --short origin/release)"
           else
             printf '%s\n' '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PMC Youth 播青</title><body style="font-family:system-ui;padding:40px 16px">PMC Youth 播青：正式版还没发布。<a href="dev/">测试版</a></body>' > _site/index.html
