@@ -143,6 +143,17 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const dash = await page.evaluate(() => ['statEvents', 'statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText));
   const wantEvents = today.startsWith('2026') ? '2' : '0';
   if (dash[0] !== wantEvents) fail('节目总数应该只算 2026 届：' + dash[0]);
+  // 删除事工：第一次会议的事工卡有「删除」，确认后呼叫 delete_ministry_plan，画面上移除
+  const delRes = await page.evaluate(async () => {
+    Object.assign(ministryData, { year: 2026, meetingNo: 1, ministries: [{ '事工编号': 'MIN-0001', '组别': '信仰组', '类别': '聚会', '事工名称': '写错的事工' }], updates: [], stats: [], events: [] });
+    const html = renderMinistryCard(ministryData.ministries[0], null, 1);
+    const keep = window.confirm; window.confirm = () => true;
+    deleteMinistryPlanClient('MIN-0001');
+    await new Promise((r) => setTimeout(r, 400));
+    window.confirm = keep;
+    return { btn: html.includes("deleteMinistryPlanClient('MIN-0001')"), left: ministryData.ministries.length };
+  });
+  if (!delRes.btn || delRes.left !== 0 || !rpcCalls.includes('delete_ministry_plan')) fail('删除事工不对：' + JSON.stringify(delRes));
   // 当届还没有奉献纪录：显示 0
   const zero = await page.evaluate(() => { const keep = lastOffering; lastOffering = { success: true, termYear: 2027, offering: null }; renderLastOffering();
     const r = ['statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText); lastOffering = keep; renderLastOffering(); return r; });

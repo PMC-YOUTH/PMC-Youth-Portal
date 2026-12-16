@@ -261,6 +261,7 @@
     getMinistrySystemData: safe(async function (_t, year, no) { return rpc('get_ministry_system_data', { p_year: Number(year) || 0, p_meeting_no: Number(no) || 0 }); }),
     saveMinistryMeeting: safe(async function (_t, d) { return rpc('save_ministry_meeting', { p_data: d || {} }); }),
     saveMinistryPlan: safe(async function (_t, d) { return rpc('save_ministry_plan', { p_data: stringifyNums(d) }); }),
+    deleteMinistryPlan: safe(async function (_t, id) { return rpc('delete_ministry_plan', { p_id: String(id || '') }); }),
     saveMinistryUpdate: safe(async function (_t, d) { return rpc('save_ministry_update', { p_data: stringifyNums(d) }); }),
     getMinistryHistory: safe(async function (_t, id) { return rpc('get_ministry_history', { p_id: id }); }),
     saveMinistryStat: safe(async function (_t, d) { return rpc('save_ministry_stat', { p_data: stringifyNums(d) }); }),
