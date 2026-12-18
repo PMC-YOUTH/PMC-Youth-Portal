@@ -303,6 +303,11 @@
     getFinanceSignatures: safe(async function (_t, year, month) { return rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) }); }),
     generateFinanceReport: safe(async function (_t, year, month, _formats, sigs) {
       var t0 = Date.now(), saved = null;
+      if (Number(month) === 0) {   // 预算案：只用预算数字；签名直接放进档案，不另外保存
+        var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
+        var b = await window.PMC_REPORTS.buildFinanceBudget(full, { treasurer: (sigs && sigs.treasurer) || '', auditor: (sigs && sigs.auditor) || '' });
+        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
+      }
       if (sigs && (sigs.treasurer !== undefined || sigs.auditor !== undefined)) {
         var keep = {};
         ['treasurer', 'auditor'].forEach(function (k) { if (sigs[k] !== undefined) keep[k] = sigs[k] || ''; });

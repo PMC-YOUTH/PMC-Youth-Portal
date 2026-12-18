@@ -352,6 +352,39 @@ function fin_reportXml_(r, images, sigBlobs) {
     r.others.forEach(function(o) { x += rptPara_(run(o.desc, true) + run('\t' + rptMoney_(o.amount), true), { tabs: [{ pos: 4200, val: 'right' }] }); });
   }
   x += rptPara_('', { after: 200 });
+  return x + fin_sigXml_(r, images, sigBlobs, run);
+}
+
+  /* ---------- 预算案：只有「事项 / 预算」，没有实际数字，也没有奉献在手、现金在手、银行存款 ---------- */
+function fin_budgetView_(r) {
+  var keep = function(x) { return x && !x.opening && x.budget !== '-'; };   // 去掉上年余额、没有编预算的实际项目
+  return { year: r.year, title: r.year + '年播恩堂青年团契预算案', income: (r.income || []).filter(keep), expense: (r.expense || []).filter(keep),
+           incomeBudget: r.incomeBudget, expenseBudget: r.expenseBudget, treasurer: r.treasurer, auditor: r.auditor };
+}
+function fin_budgetXml_(v, images, sigBlobs) {
+  var F = { font: 'Times New Roman', fontCjk: 'SimSun', sz: 20 };
+  var run = function(t, b) { return rptRun_(t, { font: F.font, fontCjk: F.fontCjk, sz: F.sz, b: !!b }); };
+  var P = function(t, jc, b) { return rptPara_(run(t, b), { jc: jc || 'left', sz: F.sz }); };
+  var W = [3300, 1300, 3300, 1300];
+  var mid = rptBorderSet_(['left']), bottom = rptBorderSet_(['bottom']), top = rptBorderSet_(['top']);
+  var x = rptPara_(rptRun_(v.title, { font: F.font, fontCjk: F.fontCjk, sz: 22, b: true, u: true }), { jc: 'center', after: 160 });
+  var rows = '<w:tr>' + rptTc_(W[0] + W[1], P('收入', 'center', true), { span: 2 }) + rptTc_(W[2] + W[3], P('支出', 'center', true), { span: 2, borders: mid }) + '</w:tr>';
+  rows += '<w:tr>' + rptTc_(W[0], P('事项', 'center', true), { borders: bottom }) + rptTc_(W[1], P('预算', 'center', true), { borders: bottom }) +
+    rptTc_(W[2], P('事项', 'center', true), { borders: bottom + mid }) + rptTc_(W[3], P('预算', 'center', true), { borders: bottom }) + '</w:tr>';
+  var fmtB = function(it) { return !it || it.budget === '' || it.budget == null ? '' : rptMoney_(it.budget, true); };
+  var n = Math.max(v.income.length, v.expense.length);
+  for (var i = 0; i < n; i++) {
+    var a = v.income[i], b = v.expense[i];
+    rows += '<w:tr>' + rptTc_(W[0], P(a ? a.label : '')) + rptTc_(W[1], P(fmtB(a), 'right')) +
+      rptTc_(W[2], P(b ? b.label : ''), { borders: mid }) + rptTc_(W[3], P(fmtB(b), 'right')) + '</w:tr>';
+  }
+  rows += '<w:tr>' + rptTc_(W[0], P('')) + rptTc_(W[1], P(rptMoney_(v.incomeBudget), 'right', true), { borders: top }) +
+    rptTc_(W[2], P(''), { borders: mid }) + rptTc_(W[3], P(rptMoney_(v.expenseBudget), 'right', true), { borders: top }) + '</w:tr>';
+  x += rptTable_(W, rows, { jc: 'center', pad: 80, borders: rptBorderSet_(['top', 'left', 'bottom', 'right']) + rptNoBorder_(['insideH', 'insideV']) });
+  x += rptPara_('', { after: 320 });
+  return x + fin_sigXml_(v, images, sigBlobs, run);
+}
+function fin_sigXml_(r, images, sigBlobs, run) {
   sigBlobs = sigBlobs || {};
   var cell = function(label, name, key) {
     var inner = rptPara_(run(label + '：' + (name || ''), true), { jc: 'center', after: 60 });
@@ -363,9 +396,8 @@ function fin_reportXml_(r, images, sigBlobs) {
     } else inner += rptPara_('', { after: 600 });
     return inner;
   };
-  x += rptTable_([4600, 4600], '<w:tr>' + rptTc_(4600, cell('财政', r.treasurer, 'treasurer')) + rptTc_(4600, cell('查账', r.auditor, 'auditor')) + '</w:tr>',
+  return rptTable_([4600, 4600], '<w:tr>' + rptTc_(4600, cell('财政', r.treasurer, 'treasurer')) + rptTc_(4600, cell('查账', r.auditor, 'auditor')) + '</w:tr>',
     { jc: 'center', borders: rptNoBorder_(['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) });
-  return x;
 }
 
   /* ---------- 议案首页的预设内容（旧版 rptDefaultCover_，资料改由参数传入） ---------- */
@@ -504,7 +536,13 @@ function (year, no, meeting) {
     var body = fin_reportXml_(report, images, sigs || {});
     return { title: report.title, docx: await rptBuildDocx_(body, images, report.title) };
   }
+  /** 预算案（report 是 get_finance_report_preview 的结果，只用里面的预算数字） */
+  async function buildFinanceBudget(report, sigs) {
+    var images = [], v = fin_budgetView_(report);
+    var body = fin_budgetXml_(v, images, sigs || {});
+    return { title: v.title, docx: await rptBuildDocx_(body, images, v.title) };
+  }
 
   window.PMC_REPORTS = { buildReportData: buildReportData, defaultCover: rptDefaultCoverFrom_, buildMeetingReport: buildMeetingReport,
-                         buildFinanceReport: buildFinanceReport, cn: rptCn_ };
+                         buildFinanceReport: buildFinanceReport, buildFinanceBudget: buildFinanceBudget, budgetView: fin_budgetView_, cn: rptCn_ };
 })();

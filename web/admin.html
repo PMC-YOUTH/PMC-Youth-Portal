@@ -711,7 +711,7 @@
         </div>
         <div class="fin-top">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">财政报告：一月至 <select id="finMonth" style="width:auto;" onchange="loadFinTop()"></select></div>
+            <div style="font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">财政报告：<span id="finMonthPre">一月至</span> <select id="finMonth" style="width:auto;" onchange="loadFinTop()"></select></div>
             <div id="financeSummary" style="font-size:13px;color:var(--muted);"></div>
           </div>
           <div id="finTopReport"><div class="skeleton" style="height:260px;"></div></div>
@@ -935,7 +935,7 @@
 <div id="finRepModal" class="modal-overlay">
   <div class="modal" style="max-width:900px;">
     <div class="modal-header"><span>财政报告</span><button class="btn btn-secondary btn-small" onclick="closeModal('finRepModal')">关闭</button></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:14px;">一月至 <select id="frMonth" style="width:auto;" onchange="loadFinPreview()"></select></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:14px;"><span id="frMonthPre">一月至</span> <select id="frMonth" style="width:auto;" onchange="loadFinPreview()"></select></div>
     <div id="frPreview"></div>
     <div class="sig-row">
       <div class="sig-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13.5px;"><b>财政签名</b><button class="btn btn-secondary btn-small" onclick="sigClear('sigT')">清除</button></div><canvas id="sigT" class="sig-pad" width="600" height="240"></canvas></div>
@@ -1954,20 +1954,23 @@ function rejectClaim(claimId) {
       finData = d;
       document.querySelectorAll('.fin-w').forEach(el => el.style.display = d.canWrite ? '' : 'none');
       const ms = document.getElementById('finMonth');
-      if (!ms.options.length || ms.dataset.year !== String(d.year)) { ms.innerHTML = Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + CN_MONTH[i + 1] + '月</option>').join(''); ms.value = String(d.month); ms.dataset.year = String(d.year); }
+      if (!ms.options.length || ms.dataset.year !== String(d.year)) { ms.innerHTML = finMonthOptions(); ms.value = String(d.month); ms.dataset.year = String(d.year); }
       if (Number(ms.value) === d.month) renderFinTop(d.summary); else loadFinTop();
       renderFinTxns();
     }).withFailureHandler(err => { setSyncing(false); toast('读取财政资料失败：' + err.message, true); }).getFinanceData(token, year);
   }
+  // 月份选单：一月至十二月，最后是「预算案」（value 0：只有预算，没有实际数字和账户结余）
+  function finMonthOptions() { return Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + CN_MONTH[i + 1] + '月</option>').join('') + '<option value="0">预算案</option>'; }
+  function finMonthPick(sel) { const v = Number(document.getElementById(sel).value); document.getElementById(sel + 'Pre').style.display = v === 0 ? 'none' : ''; return v; }
   function renderFinTop(r) {
     const b = r.balances;
-    document.getElementById('finTopReport').innerHTML = finReportHtml(r);
+    document.getElementById('finTopReport').innerHTML = finMonthPick('finMonth') === 0 ? finBudgetHtml(r) : finReportHtml(r);
     document.getElementById('financeSummary').innerHTML = '奉献在手 RM ' + finMoney(b['奉献在手']) + '　现金 RM ' + finMoney(b['现金在手']) + '　银行 RM ' + finMoney(b['银行存款']);
   }
   function loadFinTop() {
     if (!finData) return;
     document.getElementById('finTopReport').innerHTML = '<div class="skeleton" style="height:260px;"></div>';
-    google.script.run.withSuccessHandler(res => { if (res && res.success) renderFinTop(res.report); }).getFinanceReportPreview(token, finData.year, Number(document.getElementById('finMonth').value));
+    google.script.run.withSuccessHandler(res => { if (res && res.success) renderFinTop(res.report); }).getFinanceReportPreview(token, finData.year, finMonthPick('finMonth') || 12);
   }
   function renderFinTxns() {
     if (!finData) return;
@@ -2068,8 +2071,8 @@ function rejectClaim(claimId) {
   /* 财政报告 */
   function openFinReport() {
     if (!finData) return;
-    const m = Number(document.getElementById('finMonth').value) || finData.month || 12;
-    document.getElementById('frMonth').innerHTML = Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m ? ' selected' : '') + '>' + CN_MONTH[i + 1] + '月</option>').join('');
+    const fm = document.getElementById('finMonth').value, m = fm === '0' ? 0 : (Number(fm) || finData.month || 12);
+    document.getElementById('frMonth').innerHTML = finMonthOptions(); document.getElementById('frMonth').value = String(m);
     document.getElementById('frResult').innerHTML = '';
     document.getElementById('finRepModal').classList.add('show');
     sigSetup('sigT'); sigSetup('sigA');
@@ -2080,10 +2083,20 @@ function rejectClaim(claimId) {
     document.getElementById('frResult').innerHTML = '';
     google.script.run.withSuccessHandler(res => {
       if (!res || !res.success) { document.getElementById('frPreview').innerHTML = '<div class="notice-box">' + escapeHtml(res && res.message || '读取失败') + '</div>'; return; }
-      document.getElementById('frPreview').innerHTML = finReportHtml(res.report);
-    }).getFinanceReportPreview(token, finData.year, Number(document.getElementById('frMonth').value));
+      document.getElementById('frPreview').innerHTML = finMonthPick('frMonth') === 0 ? finBudgetHtml(res.report) : finReportHtml(res.report);
+    }).getFinanceReportPreview(token, finData.year, finMonthPick('frMonth') || 12);
     sigClear('sigT'); sigClear('sigA');
+    if (Number(document.getElementById('frMonth').value) === 0) return;   // 预算案的签名不保存，每次现签
     google.script.run.withSuccessHandler(res => { if (res && res.success) { sigLoad('sigT', res.sigs.treasurer); sigLoad('sigA', res.sigs.auditor); } }).getFinanceSignatures(token, finData.year, Number(document.getElementById('frMonth').value));
+  }
+  function finBudgetHtml(r) {
+    const v = window.PMC_REPORTS.budgetView(r), fb = it => !it || it.budget === '' || it.budget == null ? '' : (Number(it.budget) ? finMoney(it.budget) : '-');
+    const n = Math.max(v.income.length, v.expense.length);
+    let h = '<div style="text-align:center;font-weight:700;text-decoration:underline;margin-bottom:8px;">' + escapeHtml(v.title) + '</div><div class="fin-scroll"><table class="fin-rep fin-box"><tr><th colspan="2" style="text-align:center;">收入</th><th colspan="2" class="mid" style="text-align:center;">支出</th></tr><tr><th>事项</th><th>预算</th><th class="mid">事项</th><th>预算</th></tr>';
+    for (let i = 0; i < n; i++) { const a = v.income[i], b = v.expense[i]; h += '<tr><td>' + escapeHtml(a ? a.label : '') + '</td><td class="n">' + fb(a) + '</td><td class="mid">' + escapeHtml(b ? b.label : '') + '</td><td class="n">' + fb(b) + '</td></tr>'; }
+    h += '<tr class="tot"><td></td><td class="n">' + finMoney(v.incomeBudget) + '</td><td class="mid"></td><td class="n">' + finMoney(v.expenseBudget) + '</td></tr></table></div>';
+    h += '<div style="display:flex;justify-content:space-around;margin-top:14px;font-size:13px;font-weight:600;"><span>财政：' + escapeHtml(v.treasurer || '（未设）') + '</span><span>查账：' + escapeHtml(v.auditor || '（未设）') + '</span></div>';
+    return h;
   }
   function finReportHtml(r) {
     const fb = v => v === '-' ? '-' : (v === '' || v == null ? '' : (Number(v) ? finMoney(v) : '-'));
@@ -2103,7 +2116,8 @@ function rejectClaim(claimId) {
     const btn = document.getElementById('frBtn'); btn.disabled = true;
     const stop = genTimer(document.getElementById('frResult'), '正在生成财政报告');
     const sigs = {};
-    [['sigT', 'treasurer'], ['sigA', 'auditor']].forEach(([id, k]) => { const c = document.getElementById(id); if (c._dirty) sigs[k] = c._empty ? '' : c.toDataURL('image/png'); });
+    const budgetMode = Number(document.getElementById('frMonth').value) === 0;
+    [['sigT', 'treasurer'], ['sigA', 'auditor']].forEach(([id, k]) => { const c = document.getElementById(id); if (c._dirty || (budgetMode && !c._empty)) sigs[k] = c._empty ? '' : c.toDataURL('image/png'); });
     google.script.run.withSuccessHandler(res => {
       const ms = stop(); btn.disabled = false;
       if (!res || !res.success) { document.getElementById('frResult').innerHTML = ''; return toast(res && res.message || '生成失败', true); }

@@ -143,6 +143,16 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const dash = await page.evaluate(() => ['statEvents', 'statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText));
   const wantEvents = today.startsWith('2026') ? '2' : '0';
   if (dash[0] !== wantEvents) fail('节目总数应该只算 2026 届：' + dash[0]);
+  // 财政：月份选单最后有「预算案」；预算案画面只有事项和预算，没有账户结余
+  const bud = await page.evaluate(() => {
+    const r = { year: 2027, month: 12, title: 'x', income: [{ label: '2026年余额', budget: '', actual: 5, opening: true }, { label: '奉献', budget: 5000, actual: 1 }],
+      expense: [{ label: '信仰组', budget: 800, actual: 2 }], balances: { '奉献在手': 1, '现金在手': 2, '银行存款': 3 },
+      incomeBudget: 5000, incomeTotal: 6, expenseBudget: 800, expenseTotal: 2, others: [], treasurer: '财政乙', auditor: '查账丙' };
+    const d = document.createElement('div'); d.innerHTML = finBudgetHtml(r);
+    return { opt: finMonthOptions().includes('<option value="0">预算案</option>'), text: d.textContent };
+  });
+  if (!bud.opt || !/2027年播恩堂青年团契预算案/.test(bud.text) || /奉献在手|现金在手|银行存款|实际|2026年余额/.test(bud.text) || !/5,000\.00/.test(bud.text))
+    fail('预算案画面不对：' + JSON.stringify(bud));
   // 会议名称：第一次会议（年度策划）、第二次会议……
   const labels = await page.evaluate(() => [meetingLabel(1, '年度策划'), meetingLabel(2, ''), meetingLabel('4', null)]);
   if (labels.join('|') !== '第一次会议（年度策划）|第二次会议|第四次会议') fail('会议名称不对：' + labels.join('|'));

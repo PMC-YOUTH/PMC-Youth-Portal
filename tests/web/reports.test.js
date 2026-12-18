@@ -93,3 +93,27 @@ test('财政报告 Word：表格数字、签名图片放进档案', async () => 
   const fin = await R.buildMeetingReport(R.buildReportData(src), 'report', null, { report, sigs: {}, month: 3 });
   assert.match((await unzip(fin.docx)).doc, /财政报告（1月至3月） – 财政乙/);
 });
+
+test('预算案 Word：只有事项和预算；没有实际、上年余额、奉献在手 / 现金在手 / 银行存款', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const report = {
+    title: '2027年播恩堂青年团契一月至十二月财政报告', year: 2027, month: 12,
+    income: [{ label: '2026年余额', budget: '', actual: 1000, opening: true }, { label: '奉献', budget: 5000, actual: 1234.5 },
+             { label: '义卖', budget: '-', actual: 300 }],
+    expense: [{ label: '信仰组', budget: 800, actual: 120 }, { label: '其他', budget: '-', actual: 50 }],
+    balances: { '奉献在手': 77.77, '现金在手': -90, '银行存款': 2204.5 },
+    incomeBudget: 5000, incomeTotal: 2534.5, expenseBudget: 800, expenseTotal: 170, others: [{ desc: '杂项', amount: 9.99 }], treasurer: '财政乙', auditor: '查账丙',
+  };
+  const v = R.budgetView(report);
+  assert.strictEqual(v.title, '2027年播恩堂青年团契预算案');
+  assert.deepStrictEqual(v.income.map((x) => x.label), ['奉献']);
+  assert.deepStrictEqual(v.expense.map((x) => x.label), ['信仰组']);
+  const out = await R.buildFinanceBudget(report, { treasurer: png });
+  assert.strictEqual(out.title, '2027年播恩堂青年团契预算案');
+  const { names, doc } = await unzip(out.docx);
+  assert.match(doc, /5,000\.00/);
+  assert.match(doc, /800\.00/);
+  for (const bad of ['奉献在手', '现金在手', '银行存款', '实际', '2026年余额', '义卖', '1,234.50', '杂项', '2,204.50']) assert.ok(!doc.includes(bad), '预算案不能有：' + bad);
+  assert.match(doc, /财政：财政乙/);
+  assert.ok(names.includes('word/media/rIdSig1.png'), '签名图片要在档案里');
+});
