@@ -523,7 +523,10 @@ function (year, no, meeting) {
       body += gx;
     });
     var images = [];
-    if (fin) {
+    if (fin && fin.budget) {
+      var bx = fin_budgetXml_(fin_budgetView_(fin.report), images, fin.sigs || {});
+      body += rptPara_(rptRun_((data.groups.length + 1) + '. 财政预算案 – ' + (fin.report.treasurer || '')), { pageBreakBefore: true, after: 60 }) + bx;
+    } else if (fin) {
       var fx = fin_reportXml_(fin.report, images, fin.sigs || {});
       var head = rptPara_(rptRun_((data.groups.length + 1) + '. 财政报告（1月至' + Number(fin.month) + '月） – ' + (fin.report.treasurer || '')), { pageBreakBefore: true, after: 60 });
       body += head + fx;

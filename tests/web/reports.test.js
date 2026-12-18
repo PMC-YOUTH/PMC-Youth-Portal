@@ -116,4 +116,9 @@ test('预算案 Word：只有事项和预算；没有实际、上年余额、奉
   for (const bad of ['奉献在手', '现金在手', '银行存款', '实际', '2026年余额', '义卖', '1,234.50', '杂项', '2,204.50']) assert.ok(!doc.includes(bad), '预算案不能有：' + bad);
   assert.match(doc, /财政：财政乙/);
   assert.ok(names.includes('word/media/rIdSig1.png'), '签名图片要在档案里');
+  // 会议报告附预算案
+  const mr = (await unzip((await R.buildMeetingReport(R.buildReportData(src), 'report', null, { report, sigs: {}, month: 0, budget: true })).docx)).doc;
+  assert.match(mr, /财政预算案 – 财政乙/);
+  assert.match(mr, /2027年播恩堂青年团契预算案/);
+  for (const bad of ['奉献在手', '现金在手', '银行存款', '1,234.50']) assert.ok(!mr.includes(bad), '附的预算案不能有：' + bad);
 });

@@ -292,7 +292,10 @@
       var data = await reportSource(year, no);
       var cover = version === 'motion' ? (await meetingCover(year, no)).cover : null;
       var fin = null;
-      if (options.financeMonth) {
+      if (options.financeMonth === 'budget') {   // 附预算案：用全年的预算数字；预算案没有保存的签名
+        var fb = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: 12 });
+        fin = { report: fb.report, sigs: {}, month: 0, budget: true };
+      } else if (options.financeMonth) {
         var f = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: Number(options.financeMonth) });
         fin = { report: f.report, sigs: f.sigs || {}, month: Number(options.financeMonth) };
       }

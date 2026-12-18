@@ -72,6 +72,9 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       if (fn === 'list_accounts') return route.fulfill({ json: accounts });
       if (fn === 'get_admin_events') return route.fulfill({ json: adminEvents });
       if (fn === 'get_latest_offering') return route.fulfill({ json: latestOffering });
+      if (fn === 'get_finance_report_for_meeting') return route.fulfill({ json: { success: true, sigs: {}, report: { year: 2026, month: 12, title: 't',
+        income: [{ label: '奉献', budget: 5000, actual: 1 }], expense: [{ label: '信仰组', budget: 800, actual: 2 }], balances: { '奉献在手': 1, '现金在手': 2, '银行存款': 3 },
+        incomeBudget: 5000, incomeTotal: 1, expenseBudget: 800, expenseTotal: 2, others: [], treasurer: '财政乙', auditor: '查账丙' } } });
       if (fn === 'list_feedback') return route.fulfill({ json: { success: true, feedback: [] } });
       if (fn === 'list_members') return route.fulfill({ json: { success: true, ageLimit: 0, members: [
         { '契友编号': 'CY-0001', '姓名': '测试契友', '称呼': '测试契友', '状态': 'ACTIVE', '入会状态': '未入会', '小组': '', '生日': '', '年龄': '' }] } });
@@ -211,6 +214,16 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   }));
   if (!gen.success || !gen.docx || gen.docx.length < 1000) fail('浏览器产生议案失败：' + JSON.stringify(gen).slice(0, 200));
   else console.log('议案 Word：', gen.title, Math.round(gen.docx.length * 3 / 4 / 1024) + 'KB');
+
+  // 会议报告附预算案：第一次会议预设选「预算案」，「一月至」要藏起来；产生 Word 不出错
+  const rpb = await page.evaluate(() => new Promise((res) => {
+    rpSetupOptions(2026, 1);
+    const ui = { v: document.getElementById('rpFinMonth').value, pre: document.getElementById('rpFinMonthPre').style.display };
+    google.script.run.withSuccessHandler((r) => res(Object.assign(ui, { ok: r.success, len: (r.docx || '').length })))
+      .withFailureHandler((e) => res(Object.assign(ui, { ok: false, err: e.message })))
+      .generateMinistryMeetingReport('x', 2026, 1, { version: 'report', financeMonth: 'budget' });
+  }));
+  if (rpb.v !== '0' || rpb.pre !== 'none' || !rpb.ok || rpb.len < 1000) fail('会议报告附预算案不对：' + JSON.stringify(rpb));
 
   // 登出
   await page.evaluate(() => logout());
