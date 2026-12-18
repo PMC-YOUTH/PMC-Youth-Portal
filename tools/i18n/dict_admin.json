@@ -1409,5 +1409,10 @@
 "还没有奉献纪录": "No offering records yet",
 "确定要删除这个事工吗？": "Delete this ministry?",
 "删除后不会再出现在事工页和会议报告里。如果删错了，请联系管理员还原。": "It will no longer appear on the ministry page or in meeting reports. If you deleted it by mistake, ask an admin to restore it.",
-"事工已删除。": "Ministry deleted."
+"事工已删除。": "Ministry deleted.",
+"第一次会议": "Meeting 1",
+"第二次会议": "Meeting 2",
+"第三次会议": "Meeting 3",
+"第四次会议": "Meeting 4",
+"年度策划": "annual planning"
 }

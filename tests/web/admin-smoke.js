@@ -143,6 +143,9 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const dash = await page.evaluate(() => ['statEvents', 'statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText));
   const wantEvents = today.startsWith('2026') ? '2' : '0';
   if (dash[0] !== wantEvents) fail('节目总数应该只算 2026 届：' + dash[0]);
+  // 会议名称：第一次会议（年度策划）、第二次会议……
+  const labels = await page.evaluate(() => [meetingLabel(1, '年度策划'), meetingLabel(2, ''), meetingLabel('4', null)]);
+  if (labels.join('|') !== '第一次会议（年度策划）|第二次会议|第四次会议') fail('会议名称不对：' + labels.join('|'));
   // 删除事工：第一次会议的事工卡有「删除」，确认后呼叫 delete_ministry_plan，画面上移除
   const delRes = await page.evaluate(async () => {
     Object.assign(ministryData, { year: 2026, meetingNo: 1, ministries: [{ '事工编号': 'MIN-0001', '组别': '信仰组', '类别': '聚会', '事工名称': '写错的事工' }], updates: [], stats: [], events: [] });

@@ -69,10 +69,11 @@ test('截止提醒：3 天后截止、还没提交的组才收到；已提交或
     await asOwner(c, "update public.ministry_meetings set report_deadline = private.today() + 3, status = '报告已生成' where year = $1 and meeting_no = 3", [cy]);
     await asOwner(c, "insert into public.ministry_submissions (year, meeting_no, grp, status) values ($1, 2, '见证组', '已提交')", [cy]);
     const n = (await asOwner(c, 'select private.send_meeting_deadline_reminders() n'))[0].n;
-    const mails = await asOwner(c, "select to_emails, subject from public.email_outbox where subject like '%3 天后截止' order by subject");
+    const mails = await asOwner(c, "select to_emails, subject, lines from public.email_outbox where subject like '%3 天后截止' order by subject");
     assert.strictEqual(n, 2, '行政组 + 信仰组（见证组已提交；其他组没有职员）');
     assert.deepStrictEqual(mails.map((m) => m.to_emails[0]).sort(), ['chair@example.com', 'faith@example.com']);
     assert.ok(mails.every((m) => /第2次会议报告 3 天后截止/.test(m.subject)));
+    assert.ok(mails.every((m) => m.lines.some((l) => /年第 2 次会议的报告将在/.test(l))), '第二次会议没有类型，不能出现空括号');
   });
 });
 

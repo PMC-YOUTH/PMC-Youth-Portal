@@ -107,7 +107,7 @@ test('组别提交：组员提交会通知文书；只有文书 / 管理员能�
 test('会议：只有文书 / 管理员能改；会议报告中心会自动建好四次会议', async () => {
   const center = await rpc(U.sec, 'select public.get_meeting_center_data($1)', [cy]);
   assert.strictEqual(center.meetings.length, 4);
-  assert.deepStrictEqual(center.meetings.map((m) => m['会议类型']), ['年度策划会议', '第一次进度会议', '第二次进度会议', '年度总结会议']);
+  assert.deepStrictEqual(center.meetings.map((m) => m['会议类型']), ['年度策划', '', '', '']);
   assert.deepStrictEqual(center.progress['2']['信仰组'], { total: 1, updated: 0 });
   await assert.rejects(rpc(U.faith, 'select public.save_ministry_meeting($1)', [{ year: String(cy), meetingNo: '2' }]), /只有文书或管理员/);
   await tx(U.sec, async (c) => {
