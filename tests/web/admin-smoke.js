@@ -225,6 +225,19 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   }));
   if (rpb.v !== '0' || rpb.pre !== 'none' || !rpb.ok || rpb.len < 1000) fail('会议报告附预算案不对：' + JSON.stringify(rpb));
 
+  // 轮值表导出 Word（用目前表格内容，在浏览器生成）
+  const rsw = await page.evaluate(async () => {
+    rosterDraft = { weeks: [
+      { date: '2027-01-02', eventName: '迎新会', assign: { '负责组': '行政组', '领会': '张三' } },
+      { date: '2027-04-03', eventName: '', suspended: true, note: '教区聚会', assign: {} }] };
+    openRosterPdf();
+    const pages = document.querySelectorAll('#pdfPreview .pdf-page').length;
+    await downloadRosterWord();
+    closeModal('rsPdfModal');
+    return { pages, ok: /保存 Word/.test(document.getElementById('pdfResult').textContent), btn: document.getElementById('wordBtn').innerText };
+  });
+  if (rsw.pages !== 2 || !rsw.ok || rsw.btn !== '下载 Word') fail('轮值表导出 Word 不对：' + JSON.stringify(rsw));
+
   // 登出
   await page.evaluate(() => logout());
   await page.waitForSelector('#loginPage', { state: 'visible' });

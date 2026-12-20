@@ -122,3 +122,27 @@ test('预算案 Word：只有事项和预算；没有实际、上年余额、奉
   assert.match(mr, /2027年播恩堂青年团契预算案/);
   for (const bad of ['奉献在手', '现金在手', '银行存款', '1,234.50']) assert.ok(!mr.includes(bad), '附的预算案不能有：' + bad);
 });
+
+test('事奉人员表 Word：横向 A4、每季一页、表头重复、暂停聚会合并、连续同名合并', async () => {
+  const POS = ['负责组', '领会', '经节手册'];
+  const groups = [
+    { title: '2027年播恩堂青团1月至3月事奉人员表', rows: [
+      { dateText: '2/1/2027', eventName: '迎新会 & 交接', special: false, note: '', assign: { '负责组': '行政组', '领会': '张三', '经节手册': '张三' } },
+      { dateText: '9/1/2027', eventName: '教区聚会', special: true, note: '不排人', assign: {} },
+    ] },
+    { title: '2027年播恩堂青团4月事奉人员表', rows: [
+      { dateText: '3/4/2027', eventName: '查经会', special: false, note: '', assign: { '负责组': '信仰组', '领会': '李四' } },
+    ] },
+  ];
+  const out = await R.buildRoster('2027年事奉人员表', groups, POS);
+  assert.strictEqual(out.title, '2027年事奉人员表');
+  const { doc } = await unzip(out.docx);
+  assert.match(doc, /w:orient="landscape"/);
+  assert.strictEqual((doc.match(/<w:pageBreakBefore\/>/g) || []).length, 1, '第二季另起一页');
+  assert.strictEqual((doc.match(/<w:tblHeader\/>/g) || []).length, 2, '每页表头');
+  assert.match(doc, /迎新会 &amp; 交接/);
+  assert.match(doc, /<w:gridSpan w:val="3"\/>.*?不排人/, '不排人：岗位合并成一格');
+  assert.match(doc, /<w:gridSpan w:val="2"\/>.*?张三/, '领会和经节手册同一人：合并');
+  assert.match(doc, />-</, '空格显示 -');
+  assert.match(doc, /w:fill="5B3F78"/);
+});

@@ -79,6 +79,7 @@ function rptRun_(text, o) {
   if (o.b) rpr += '<w:b/><w:bCs/>';
   if (o.sz) rpr += '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>';
   if (o.u) rpr += '<w:u w:val="single"/>';
+  if (o.color) rpr += '<w:color w:val="' + o.color + '"/>';
   var x = '';
   String(text == null ? '' : text).split(/(\t|\n)/).forEach(function(p) {
     if (p === '\t') x += '<w:tab/>';
@@ -122,6 +123,7 @@ function rptTc_(w, inner, o) {
   var p = '<w:tcW w:w="' + w + '" w:type="dxa"/>';
   if (o.span) p += '<w:gridSpan w:val="' + o.span + '"/>';
   if (o.borders) p += '<w:tcBorders>' + o.borders + '</w:tcBorders>';
+  if (o.fill) p += '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>';
   if (o.vAlign) p += '<w:vAlign w:val="' + o.vAlign + '"/>';
   return '<w:tc><w:tcPr>' + p + '</w:tcPr>' + (inner || rptPara_('')) + '</w:tc>';
 }
@@ -264,12 +266,13 @@ function rptCoverDate_(v) {
 
 
   /* ---------- 旧版原样（只换打包方式）：组装 .docx ---------- */
-function rptBuildDocx_(bodyXml, images, name) {  // 回传 Promise<base64>
-  images = images || [];
+function rptBuildDocx_(bodyXml, images, name, opt) {  // 回传 Promise<base64>；opt.landscape = 横向 A4
+  images = images || []; opt = opt || {};
   var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
     'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
     'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
-  var sect = '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/>' +
+  var sect = '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>' +
+    (opt.landscape ? '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>' : '<w:pgSz w:w="11906" w:h="16838"/>') +
     '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="400" w:gutter="0"/></w:sectPr>';
   var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS + '><w:body>' + bodyXml + sect + '</w:body></w:document>';
   var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
@@ -546,6 +549,44 @@ function (year, no, meeting) {
     return { title: v.title, docx: await rptBuildDocx_(body, images, v.title) };
   }
 
+  /* ---------- 事奉人员表（轮值表导出 Word，格式同 PDF 预览：横向 A4、每三个月一页） ----------
+     groups: [{ title, rows: [{ dateText, eventName, special, note, assign: {岗位: 名字} }] }]，positions: 岗位顺序 */
+  async function buildRoster(title, groups, positions) {
+    var F = { font: 'Times New Roman', fontCjk: 'SimSun' };
+    var cell = function (t, o) { o = o || {}; return rptPara_(rptRun_(t, { font: F.font, fontCjk: F.fontCjk, sz: o.sz || 20, b: o.b, color: o.color }), { jc: 'center', before: 50, after: 50 }); };
+    var n = positions.length, W0 = 1500, W1 = 2900, Wp = Math.floor((16838 - 1440 - 40 - W0 - W1) / n);
+    var widths = [W0, W1]; for (var k = 0; k < n; k++) widths.push(Wp);
+    var tc = function (w, t, o) { o = o || {}; return rptTc_(w, cell(t, o), { span: o.span, fill: o.fill, vAlign: 'center' }); };
+    var body = '';
+    groups.forEach(function (g, gi) {
+      body += rptPara_(rptRun_(g.title, { font: F.font, fontCjk: F.fontCjk, sz: 28, b: true }), { jc: 'center', after: 160, pageBreakBefore: gi > 0 });
+      var rows = '<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' +
+        ['日期', '节目'].concat(positions).map(function (c, i) { return tc(widths[i], c, { b: true, color: 'FFFFFF', fill: '5B3F78' }); }).join('') + '</w:tr>';
+      g.rows.forEach(function (r) {
+        var x = tc(W0, r.dateText) + tc(W1, r.eventName);
+        if (r.special) {
+          x = tc(W0, r.dateText, { fill: 'DDEAF3' }) + tc(W1, r.eventName, { fill: 'DDEAF3' }) + tc(Wp * n, r.note || '', { span: n, fill: 'DDEAF3' });
+        } else {
+          var vals = positions.map(function (p) { return String((r.assign || {})[p] || '').trim(); });
+          var cells = [], i = 0, merged = false;
+          while (i < n) {   // 连续相同的名字合并成一格（同 PDF）
+            var j = i;
+            while (vals[i] && j + 1 < n && vals[j + 1] === vals[i]) j++;
+            cells.push({ t: vals[i] || '-', span: j - i + 1 });
+            if (j > i) merged = true;
+            i = j + 1;
+          }
+          var fill = merged ? 'E9F1E1' : '';
+          if (fill) x = tc(W0, r.dateText, { fill: fill }) + tc(W1, r.eventName, { fill: fill });
+          x += cells.map(function (c) { return tc(Wp * c.span, c.t, { span: c.span > 1 ? c.span : 0, fill: fill }); }).join('');
+        }
+        rows += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + x + '</w:tr>';
+      });
+      body += rptTable_(widths, rows, { jc: 'center', pad: 60 });
+    });
+    return { title: title, docx: await rptBuildDocx_(body, [], title, { landscape: true }) };
+  }
+
   window.PMC_REPORTS = { buildReportData: buildReportData, defaultCover: rptDefaultCoverFrom_, buildMeetingReport: buildMeetingReport,
-                         buildFinanceReport: buildFinanceReport, buildFinanceBudget: buildFinanceBudget, budgetView: fin_budgetView_, cn: rptCn_ };
+                         buildFinanceReport: buildFinanceReport, buildFinanceBudget: buildFinanceBudget, budgetView: fin_budgetView_, buildRoster: buildRoster, cn: rptCn_ };
 })();

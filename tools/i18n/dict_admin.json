@@ -1415,5 +1415,11 @@
 "第三次会议": "Meeting 3",
 "第四次会议": "Meeting 4",
 "年度策划": "annual planning",
-"附财政报告：": "Attach finance report:"
+"附财政报告：": "Attach finance report:",
+"每三个月一页。下面是预览，用的是表格目前的内容（包括还没存草稿的修改）。下载的 PDF / Word 不会存进系统。": "One page per three months. The preview below uses the table's current content (including unsaved changes). Downloaded PDF / Word files are not saved in the system.",
+"生成中…": "Generating…",
+"下载 Word": "Download Word",
+"保存 Word": "Save Word",
+"导出 PDF / Word": "Export PDF / Word",
+"Word 已生成。如果没有自动下载，请按「保存 Word」。": "Word file ready. If it didn't download automatically, tap \"Save Word\"."
 }
