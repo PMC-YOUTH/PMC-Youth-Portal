@@ -1439,5 +1439,7 @@
 "顺序已保存，序号已更新。": "Order saved; numbers updated.",
 "事工清单已经有变动，请重新整理页面再排。": "The ministry list has changed. Reload the page and try again.",
 "保存顺序失败": "Couldn't save the order",
-"选取文字后按，报告里会变粗体": "Select text, then tap to make it bold in the report"
+"选取文字后按，报告里会变粗体": "Select text, then tap to make it bold in the report",
+"跳到这一组的事工": "Jump to this group's ministries",
+"这一组还没有事工。": "This group has no ministries yet."
 }

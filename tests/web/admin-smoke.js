@@ -219,6 +219,16 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
     return { names: [...document.querySelectorAll('#ministryList .ministry-name')].map((x) => x.textContent.replace('⠿', '').trim().split('　')[0]).join(','),
       groups: [...document.querySelectorAll('#ministryList .ministry-group-title')].map((x) => x.textContent).join(',') };
   });
+  // 点组别卡片：跳到那一组（标题闪一下）
+  const go = await page.evaluate(async () => {
+    Object.assign(ministryData, { year: 2026, meetingNo: 1, groups: ['行政组', '信仰组'], ministries: [{ '事工编号': 'X1', '组别': '信仰组', '类别': '聚会', '序号': '2.1', '事工名称': 'x' }], updates: [], submissions: [], meetings: [] });
+    try { renderMinistry(); } catch (e) { return { err: e.message }; }
+    const card = [...document.querySelectorAll('#ministrySummary .ministry-summary-card.go')];
+    const keep = [...document.getElementById('ministryList').children].length;
+    miGoGroup('信仰组');
+    return { cards: card.length, flash: !!document.querySelector('#ministryList .flash[data-group="信仰组"]'), keep };
+  });
+  if (!go.flash || go.cards !== 1) fail('点组别跳到那一组不对：' + JSON.stringify(go));
   if (allOrder.names !== '1.1,1.2,1.3,2.1,2.9,2.10' || allOrder.groups !== '行政组,信仰组') fail('事工清单没有照序号排：' + JSON.stringify(allOrder));
   // 粗体按钮：选取文字 → 前后加 **；再按一次拿掉
   const bold = await page.evaluate(() => {
