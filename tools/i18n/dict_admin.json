@@ -782,7 +782,7 @@
 "文书 / 管理员可以在这里按「预览 / 生成本次会议报告」。": "The secretary / admins can press \"Preview / generate this meeting's report\" here.",
 "排版小标记（目的 / 结果栏都可以用）": "Formatting marks (work in purpose and result fields)",
 "**文字**": "**text**",
-"粗体": "bold",
+"粗体": "Bold",
 "行首空四格 → 缩进一层": "4 leading spaces → indent one level",
 "开头 → 自动对齐的列点": "at line start → aligned list items",
 "| 项目 | 数量": "| item | qty",
@@ -1433,5 +1433,11 @@
 "签名已保存，已通知查账来签名。": "Signature saved. The auditor has been notified to sign.",
 "签名已保存，已通知财政来签名。": "Signature saved. The treasurer has been notified to sign.",
 "只有财政可以签「财政签名」。": "Only the treasurer can sign \"Treasurer signature\".",
-"只有查账可以签「查账签名」。": "Only the auditor can sign \"Auditor signature\"."
+"只有查账可以签「查账签名」。": "Only the auditor can sign \"Auditor signature\".",
+"按住拖拉调整顺序": "Hold and drag to reorder",
+"按住事工名称左边的 ⠿ 上下拖拉，可以调整顺序，序号会自动更新。": "Hold the ⠿ to the left of a ministry name and drag up or down to reorder; numbers update automatically.",
+"顺序已保存，序号已更新。": "Order saved; numbers updated.",
+"事工清单已经有变动，请重新整理页面再排。": "The ministry list has changed. Reload the page and try again.",
+"保存顺序失败": "Couldn't save the order",
+"选取文字后按，报告里会变粗体": "Select text, then tap to make it bold in the report"
 }

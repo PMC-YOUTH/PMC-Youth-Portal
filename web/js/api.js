@@ -262,6 +262,7 @@
     saveMinistryMeeting: safe(async function (_t, d) { return rpc('save_ministry_meeting', { p_data: d || {} }); }),
     saveMinistryPlan: safe(async function (_t, d) { return rpc('save_ministry_plan', { p_data: stringifyNums(d) }); }),
     deleteMinistryPlan: safe(async function (_t, id) { return rpc('delete_ministry_plan', { p_id: String(id || '') }); }),
+    reorderMinistries: safe(async function (_t, year, group, ids) { return rpc('reorder_ministries', { p_year: Number(year), p_group: String(group || ''), p_ids: ids || [] }); }),
     saveMinistryUpdate: safe(async function (_t, d) { return rpc('save_ministry_update', { p_data: stringifyNums(d) }); }),
     getMinistryHistory: safe(async function (_t, id) { return rpc('get_ministry_history', { p_id: id }); }),
     saveMinistryStat: safe(async function (_t, d) { return rpc('save_ministry_stat', { p_data: stringifyNums(d) }); }),

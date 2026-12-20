@@ -75,6 +75,10 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       if (fn === 'get_finance_report_for_meeting') return route.fulfill({ json: { success: true, sigs: {}, report: { year: 2026, month: 12, title: 't',
         income: [{ label: '奉献', budget: 5000, actual: 1 }], expense: [{ label: '信仰组', budget: 800, actual: 2 }], balances: { '奉献在手': 1, '现金在手': 2, '银行存款': 3 },
         incomeBudget: 5000, incomeTotal: 1, expenseBudget: 800, expenseTotal: 2, others: [], treasurer: '财政乙', auditor: '查账丙' } } });
+      if (fn === 'reorder_ministries') {
+        const ids = JSON.parse(route.request().postData() || '{}').p_ids || [];
+        return route.fulfill({ json: { success: true, message: '顺序已保存，序号已更新。', serials: Object.fromEntries(ids.map((id, i) => [id, '2.' + (i + 1)])) } });
+      }
       if (fn === 'sign_finance_report') return route.fulfill({ json: { success: true, sigs: {}, meta: { treasurer: { by: '财政乙', at: '2027-01-05 10:00' } }, message: '签名已保存，已通知查账来签名。' } });
       if (fn === 'list_feedback') return route.fulfill({ json: { success: true, feedback: [] } });
       if (fn === 'list_members') return route.fulfill({ json: { success: true, ageLimit: 0, members: [
@@ -171,6 +175,51 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
     return { btn: html.includes("deleteMinistryPlanClient('MIN-0001')"), left: ministryData.ministries.length };
   });
   if (!delRes.btn || delRes.left !== 0 || !rpcCalls.includes('delete_ministry_plan')) fail('删除事工不对：' + JSON.stringify(delRes));
+  // 拖拉排序：把第三个事工拖到最前面 → 呼叫 reorder_ministries，序号照新顺序
+  await page.evaluate(() => showSection('ministry'));
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const mk = (id, n, s) => ({ '事工编号': id, '组别': '信仰组', '类别': '聚会', '序号': s, '事工名称': n });
+    Object.assign(ministryData, { year: 2026, meetingNo: 1, ministries: [mk('MIN-A', '甲', '2.1'), mk('MIN-B', '乙', '2.2'), mk('MIN-C', '丙', '2.3')], updates: [], stats: [], events: [] });
+    renderMinistryLists(ministryData.ministries, {}, 1);
+  });
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width, height: 2400 });   // 三张卡都在画面里
+  await page.evaluate(() => document.getElementById('ministryList').scrollIntoView());
+  const hs = await page.$$('#ministryList .mi-drag');
+  const first = await page.$('#ministryList .ministry-card');
+  if (hs.length !== 3) fail('事工卡没有拖拉把手：' + hs.length);
+  else {
+    const hb = await hs[2].boundingBox(), fb = await first.boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + hb.width / 2, fb.y + 5, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const order = await page.evaluate(() => [...document.querySelectorAll('#ministryList .ministry-name')].map((x) => x.textContent.replace('⠿', '').trim()));
+    // 手机：用触控把第三张拖到最上面
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    const h3 = await (await page.$$('#ministryList .mi-drag'))[2].boundingBox(), f3 = await (await page.$('#ministryList .ministry-card')).boundingBox();
+    const tp = (y) => [{ x: h3.x + h3.width / 2, y }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(h3.y + h3.height / 2) });
+    for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(h3.y + h3.height / 2 - (h3.y + h3.height / 2 - f3.y - 5) * k / 8) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.waitForTimeout(500);
+    const order2 = await page.evaluate(() => [...document.querySelectorAll('#ministryList .ministry-name')].map((x) => x.textContent.replace('⠿', '').trim()));
+    if (order2.join('|') !== '2.1　乙|2.2　丙|2.3　甲') fail('触控拖拉排序不对：' + order2.join('|'));
+    await page.setViewportSize(vp);
+    if (!rpcCalls.includes('reorder_ministries') || order.join('|') !== '2.1　丙|2.2　甲|2.3　乙') fail('拖拉排序不对：' + order.join('|'));
+  }
+  // 粗体按钮：选取文字 → 前后加 **；再按一次拿掉
+  const bold = await page.evaluate(() => {
+    const t = document.getElementById('ministryResult'); t.value = '出席 12 人'; t.setSelectionRange(3, 5); mdBold('ministryResult'); const a = t.value;
+    mdBold('ministryResult'); const b = t.value;
+    return { bar: !!(t.previousElementSibling && t.previousElementSibling.classList.contains('md-bar')), a, b };
+  });
+  if (!bold.bar || bold.a !== '出席 **12** 人' || bold.b !== '出席 12 人') fail('粗体按钮不对：' + JSON.stringify(bold));
+
   // 当届还没有奉献纪录：显示 0
   const zero = await page.evaluate(() => { const keep = lastOffering; lastOffering = { success: true, termYear: 2027, offering: null }; renderLastOffering();
     const r = ['statLastAttendance', 'statLastOffering', 'statLastOfferingDate'].map((id) => document.getElementById(id).innerText); lastOffering = keep; renderLastOffering(); return r; });
