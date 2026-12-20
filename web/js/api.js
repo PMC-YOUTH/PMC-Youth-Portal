@@ -292,9 +292,9 @@
       var data = await reportSource(year, no);
       var cover = version === 'motion' ? (await meetingCover(year, no)).cover : null;
       var fin = null;
-      if (options.financeMonth === 'budget') {   // 附预算案：用全年的预算数字；预算案没有保存的签名
-        var fb = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: 12 });
-        fin = { report: fb.report, sigs: {}, month: 0, budget: true };
+      if (options.financeMonth === 'budget') {   // 附预算案：用全年的预算数字 + 预算案保存的签名
+        var fb = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: 0 });
+        fin = { report: fb.report, sigs: fb.sigs || {}, month: 0, budget: true };
       } else if (options.financeMonth) {
         var f = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: Number(options.financeMonth) });
         fin = { report: f.report, sigs: f.sigs || {}, month: Number(options.financeMonth) };
@@ -304,20 +304,23 @@
     }),
     getFinanceReportPreview: safe(async function (_t, year, month) { return rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) }); }),
     getFinanceSignatures: safe(async function (_t, year, month) { return rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) }); }),
+    signFinanceReport: safe(async function (_t, year, month, key, dataUrl) {
+      return rpc('sign_finance_report', { p_year: Number(year), p_month: Number(month), p_key: key, p_data_url: dataUrl || '' });
+    }),
     generateFinanceReport: safe(async function (_t, year, month, _formats, sigs) {
-      var t0 = Date.now(), saved = null;
-      if (Number(month) === 0) {   // 预算案：只用预算数字；签名直接放进档案，不另外保存
-        var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
-        var b = await window.PMC_REPORTS.buildFinanceBudget(full, { treasurer: (sigs && sigs.treasurer) || '', auditor: (sigs && sigs.auditor) || '' });
-        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
-      }
-      if (sigs && (sigs.treasurer !== undefined || sigs.auditor !== undefined)) {
-        var keep = {};
-        ['treasurer', 'auditor'].forEach(function (k) { if (sigs[k] !== undefined) keep[k] = sigs[k] || ''; });
-        try { saved = (await rpc('store_finance_signatures', { p_year: Number(year), p_month: Number(month), p_sigs: keep })).sigs; }
+      var t0 = Date.now();
+      // 还没按「保存签名」的签名，生成时一起保存（只会是自己可以签的那一格）
+      for (var k of ['treasurer', 'auditor']) {
+        if (!sigs || sigs[k] === undefined) continue;
+        try { await rpc('sign_finance_report', { p_year: Number(year), p_month: Number(month), p_key: k, p_data_url: sigs[k] || '' }); }
         catch (e) { if (!/只能查看/.test(e.message)) throw e; }   // 卸任的人只能看，不保存签名
       }
-      if (!saved) saved = (await rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) })).sigs || {};
+      var saved = (await rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) })).sigs || {};
+      if (Number(month) === 0) {   // 预算案：只用全年报告里的预算数字
+        var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
+        var b = await window.PMC_REPORTS.buildFinanceBudget(full, saved);
+        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
+      }
       var rep = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) })).report;
       var out = await window.PMC_REPORTS.buildFinanceReport(rep, saved);
       return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };

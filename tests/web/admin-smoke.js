@@ -75,6 +75,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       if (fn === 'get_finance_report_for_meeting') return route.fulfill({ json: { success: true, sigs: {}, report: { year: 2026, month: 12, title: 't',
         income: [{ label: '奉献', budget: 5000, actual: 1 }], expense: [{ label: '信仰组', budget: 800, actual: 2 }], balances: { '奉献在手': 1, '现金在手': 2, '银行存款': 3 },
         incomeBudget: 5000, incomeTotal: 1, expenseBudget: 800, expenseTotal: 2, others: [], treasurer: '财政乙', auditor: '查账丙' } } });
+      if (fn === 'sign_finance_report') return route.fulfill({ json: { success: true, sigs: {}, meta: { treasurer: { by: '财政乙', at: '2027-01-05 10:00' } }, message: '签名已保存，已通知查账来签名。' } });
       if (fn === 'list_feedback') return route.fulfill({ json: { success: true, feedback: [] } });
       if (fn === 'list_members') return route.fulfill({ json: { success: true, ageLimit: 0, members: [
         { '契友编号': 'CY-0001', '姓名': '测试契友', '称呼': '测试契友', '状态': 'ACTIVE', '入会状态': '未入会', '小组': '', '生日': '', '年龄': '' }] } });
@@ -224,6 +225,17 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       .generateMinistryMeetingReport('x', 2026, 1, { version: 'report', financeMonth: 'budget' });
   }));
   if (rpb.v !== '0' || rpb.pre !== 'none' || !rpb.ok || rpb.len < 1000) fail('会议报告附预算案不对：' + JSON.stringify(rpb));
+
+  // 财政报告签名：各签各的（查账那一格锁住）、保存签名接到 sign_finance_report
+  const sg = await page.evaluate(() => new Promise((res) => {
+    finSigShow({ success: true, sigs: {}, meta: {}, canSign: { treasurer: true, auditor: false } });
+    const before = { aLocked: document.getElementById('sigA').classList.contains('locked'), tLocked: document.getElementById('sigT').classList.contains('locked'),
+      aBtns: document.getElementById('sigABtns').style.display, aInfo: document.getElementById('sigAInfo').textContent };
+    google.script.run.withSuccessHandler((r) => { finSigShow(Object.assign({}, r, { canSign: finSigCan })); res(Object.assign(before, { msg: r.message, tInfo: document.getElementById('sigTInfo').textContent })); })
+      .signFinanceReport('x', 2027, 3, 'treasurer', 'data:image/png;base64,AAAA');
+  }));
+  if (!sg.aLocked || sg.tLocked || sg.aBtns !== 'none' || !/只有查账/.test(sg.aInfo) || !/已通知查账/.test(sg.msg) || !/已签名：财政乙/.test(sg.tInfo))
+    fail('财政报告签名画面不对：' + JSON.stringify(sg));
 
   // 轮值表导出 Word（用目前表格内容，在浏览器生成）
   const rsw = await page.evaluate(async () => {

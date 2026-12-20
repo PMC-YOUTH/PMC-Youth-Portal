@@ -17,7 +17,7 @@
 | `tests/web/` | 后台页面冒烟测试（Playwright，假的 Supabase 回应）：`node tests/web/admin-smoke.js`；`vendor.test.js` 核对第三方程序 |
 | `legacy/gas/` | 旧 GAS 版，**只当功能和权限规格参考**，不再部署 |
 | `tools/i18n/` | 中→EN 字典 |
-| `docs/EMAIL_TEST.md` | 17 种 Email 通知的规格与测试清单 |
+| `docs/EMAIL_TEST.md` | 19 种 Email 通知的规格与测试清单 |
 | `.github/workflows/` | `test.yml` 自动测试；`pages.yml` 发布网站；`keepalive.yml` 每天防暂停；`backup.yml` 加密备份（目前只手动执行，见 `docs/BACKUP.md`） |
 
 ## 环境
@@ -58,7 +58,7 @@
 - Gmail 账号和应用程式密码只放 Edge Function Secrets（`GMAIL_USER`、`GMAIL_APP_PASSWORD`），由用户自己设定。
 - 每个环境的 `app_settings`：`app_url`（信里按钮的网址）、`functions_url`、`public_api_key`（公开的 anon key）、`email_daily_limit`（预设 450）。
 - 每天 09:01（马来西亚时间）`private.send_meeting_deadline_reminders()`：会议报告截止前 3 天提醒还没提交的组。
-- 测试信：管理员呼叫 `public.queue_test_email()`。17 种通知的测试清单在 `docs/EMAIL_TEST.md`。
+- 测试信：管理员呼叫 `public.queue_test_email()`。19 种通知的测试清单在 `docs/EMAIL_TEST.md`。
 
 ## 指令
 

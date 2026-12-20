@@ -13,6 +13,7 @@ test.before(async () => {
   await H.user('chair', 'chair@example.com', '主席甲', '行政组', '主席');
   await H.user('sec', 'sec@example.com', '文书丙', '文书', '文书');
   await H.user('fin', 'fin@example.com', '财政乙', '财政', '财政');
+  await H.user('aud', 'aud@example.com', '查账丁', '查账', '查账');
   await H.user('faith', 'faith@example.com', '张三', '信仰组', '职员');
   await H.user('wit', 'wit@example.com', '李四', '见证组', '职员');
   await H.user('old', 'old@example.com', '王五', '信仰组', '职员', { year: cy - 1, status: '已卸任' });
@@ -147,21 +148,75 @@ test('议案首页：文书、主席可以编辑；职员不行；清除后回�
 
 /* ---------- 财政报告签名 ---------- */
 
-test('财政报告签名：财政可以签；格式不对会挡；文书准备议案时拿得到', async () => {
-  await assert.rejects(rpc(U.faith, 'select public.store_finance_signatures($1, 3, $2)', [cy, { treasurer: PNG }]), /只有财政、查账或管理员/);
+const sign = (c, key, url, month = 3) => c.query('select public.sign_finance_report($1, $2, $3, $4) r', [cy, month, key, url]).then((x) => x.rows[0].r);
+const as = (c, who) => asOwner(c, `select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: U[who], role: 'authenticated' })]);
+const outbox = (c, like) => asOwner(c, 'select to_emails, cc_emails, subject from public.email_outbox where subject like $1 order by id', [like]);
+
+test('财政报告签名：各签各的；别组、卸任、匿名被挡；格式不对会挡', async () => {
+  await assert.rejects(rpc(U.faith, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'treasurer', PNG]), /只有财政、查账或管理员/);
+  await assert.rejects(rpc(U.old, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'treasurer', PNG]), /只能查看/);
+  await assert.rejects(rpc(null, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'treasurer', PNG]), /permission denied/);
+  await assert.rejects(rpc(U.fin, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'auditor', PNG]), /只有查账可以签「查账签名」/);
+  await assert.rejects(rpc(U.aud, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'treasurer', PNG]), /只有财政可以签「财政签名」/);
+  await assert.rejects(rpc(U.fin, 'select public.sign_finance_report($1, 3, $2, $3)', [cy, 'treasurer', 'javascript:alert(1)']), /签名图片不正确/);
+  await assert.rejects(rpc(U.fin, 'select public.sign_finance_report($1, 13, $2, $3)', [cy, 'treasurer', PNG]), /月份不正确/);
+  await assert.rejects(rpc(U.fin, 'select public.store_finance_signatures($1, 3, $2)', [cy, { auditor: PNG }]), /does not exist/, '旧的一次存两格已拿掉');
+  // 管理员两格都可以签（备用）
+  const r = await rpc(U.sys, 'select public.get_finance_signatures($1, 3) r', [cy]);
+  assert.deepStrictEqual(r.canSign, { treasurer: true, auditor: true });
+  assert.deepStrictEqual((await rpc(U.fin, 'select public.get_finance_signatures($1, 3) r', [cy])).canSign, { treasurer: true, auditor: false });
+  assert.deepStrictEqual((await rpc(U.aud, 'select public.get_finance_signatures($1, 3) r', [cy])).canSign, { treasurer: false, auditor: true });
+});
+
+test('财政报告签名流程：财政签 → 通知查账；查账签（财政的保留）→ 通知文书；文书议案拿得到两个签名', async () => {
+  const PNG2 = PNG.replace('ErkJggg==', 'ErkJggA=');
   await tx(U.fin, async (c) => {
-    await fails(c, 'select public.store_finance_signatures($1, 3, $2)', [cy, { treasurer: 'javascript:alert(1)' }], /签名图片不正确/);
-    const r = (await c.query('select public.store_finance_signatures($1, 3, $2) r', [cy, { treasurer: PNG }])).rows[0].r;
-    assert.deepStrictEqual(Object.keys(r.sigs), ['treasurer']);
-    await asOwner(c, `select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: U.sec, role: 'authenticated' })]);
+    const a = await sign(c, 'treasurer', PNG);
+    assert.deepStrictEqual(Object.keys(a.sigs), ['treasurer']);
+    assert.strictEqual(a.meta.treasurer.by, '财政乙');
+    assert.match(a.message, /已通知查账/);
+    let o = await outbox(c, '%财政已签名，请查账签名');
+    assert.strictEqual(o.length, 1);
+    assert.deepStrictEqual([o[0].to_emails, o[0].cc_emails], [['aud@example.com'], ['fin@example.com']]);
+    assert.match(o[0].subject, new RegExp(`^${cy} 年一月至三月财政报告`));
+    await sign(c, 'treasurer', PNG);   // 同一张再按一次：不重复通知
+    assert.strictEqual((await outbox(c, '%请查账签名')).length, 1);
+
+    await as(c, 'aud');
+    const b = await sign(c, 'auditor', PNG2);
+    assert.deepStrictEqual([b.sigs.treasurer, b.sigs.auditor], [PNG, PNG2], '查账签名时财政的签名保留');
+    assert.match(b.message, /已通知文书/);
+    o = await outbox(c, '%财政、查账都已签名');
+    assert.strictEqual(o.length, 1);
+    assert.deepStrictEqual([o[0].to_emails, [...o[0].cc_emails].sort()], [['sec@example.com'], ['aud@example.com', 'fin@example.com']]);
+
+    await as(c, 'sec');
     const m = (await c.query('select public.get_finance_report_for_meeting($1, 3) r', [cy])).rows[0].r;
-    assert.strictEqual(m.sigs.treasurer, PNG);
+    assert.deepStrictEqual([m.sigs.treasurer, m.sigs.auditor], [PNG, PNG2]);
     assert.match(m.report.title, /一月至三月财政报告/);
-    await asOwner(c, `select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: U.fin, role: 'authenticated' })]);
-    const cleared = (await c.query('select public.store_finance_signatures($1, 3, $2) r', [cy, { treasurer: '' }])).rows[0].r;
-    assert.deepStrictEqual(cleared.sigs, {}, '空字串 = 拿掉签名');
+
+    await as(c, 'aud');
+    const cl = await sign(c, 'auditor', '');
+    assert.deepStrictEqual(Object.keys(cl.sigs), ['treasurer'], '拿掉自己的签名，财政的还在');
+    assert.strictEqual((await outbox(c, '%都已签名')).length, 1, '拿掉签名不寄信');
   });
   await assert.rejects(rpc(U.faith, 'select public.get_finance_report_for_meeting($1, 3)', [cy]), /只有文书或管理员/);
+});
+
+test('预算案（month 0）也保存签名，议案附预算案时带进去', async () => {
+  await tx(U.fin, async (c) => {
+    await sign(c, 'treasurer', PNG, 0);
+    assert.strictEqual((await outbox(c, `${cy} 年财政预算案：财政已签名，请查账签名`)).length, 1);
+    await as(c, 'aud');
+    await sign(c, 'auditor', PNG, 0);
+    assert.strictEqual((await outbox(c, `${cy} 年财政预算案：财政、查账都已签名`)).length, 1);
+    await as(c, 'sec');
+    const m = (await c.query('select public.get_finance_report_for_meeting($1, 0) r', [cy])).rows[0].r;
+    assert.deepStrictEqual(Object.keys(m.sigs).sort(), ['auditor', 'treasurer']);
+    assert.ok(m.report.title, '预算案用全年报告的数字');
+    const m3 = (await c.query('select public.get_finance_report_for_meeting($1, 3) r', [cy])).rows[0].r;
+    assert.deepStrictEqual(m3.sigs, {}, '预算案的签名不会跑到月份报告');
+  });
 });
 
 /* ---------- 存档 ---------- */

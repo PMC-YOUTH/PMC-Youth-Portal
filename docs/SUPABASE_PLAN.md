@@ -45,7 +45,7 @@ Supabase
 
 - 业务函数不直接寄信，而是在**同一个交易里**写一笔到 `email_outbox` 表（收件人、cc、主旨、内容）。动作失败就不会有信；动作成功信一定排进队列。
 - Edge Function `send-email` 每分钟（pg_cron）把 outbox 里的信用 Gmail SMTP 寄出，记录成功或失败。
-- 寄件人 pmc.youth2010@gmail.com，名称「播青后台」，主旨前面【播青】，跟现在一样。17 种通知的收件人规则照 `docs/EMAIL_TEST.md`。
+- 寄件人 pmc.youth2010@gmail.com，名称「播青后台」，主旨前面【播青】，跟现在一样。19 种通知的收件人规则照 `docs/EMAIL_TEST.md`。
 - Gmail 应用程式密码由用户自己在 Supabase Dashboard → Edge Functions → Secrets 填入，代码和 repo 里不会有。
 - 额度：Gmail SMTP 每天约 500 位收件人，超过就留在 outbox 隔天再寄。
 

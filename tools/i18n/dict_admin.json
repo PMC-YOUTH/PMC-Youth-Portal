@@ -1421,5 +1421,17 @@
 "下载 Word": "Download Word",
 "保存 Word": "Save Word",
 "导出 PDF / Word": "Export PDF / Word",
-"Word 已生成。如果没有自动下载，请按「保存 Word」。": "Word file ready. If it didn't download automatically, tap \"Save Word\"."
+"Word 已生成。如果没有自动下载，请按「保存 Word」。": "Word file ready. If it didn't download automatically, tap \"Save Word\".",
+"各签各的：财政签「财政签名」，查账签「查账签名」，签好按「保存签名」。财政签好会 Email 通知查账；两个签名都齐了会通知文书。生成报告和议案里的财政报告都会用保存好的签名。": "Each person signs their own box: the treasurer signs \"Treasurer signature\", the auditor signs \"Auditor signature\", then tap \"Save signature\". When the treasurer signs, the auditor gets an email; when both have signed, the secretary is notified. Generated reports and the finance report in meeting motions use the saved signatures.",
+"框里没有签名。要拿掉已保存的签名吗？": "The box is empty. Remove the saved signature?",
+"还没签名": "Not signed yet",
+"还没签名（只有财政可以签这一格）": "Not signed yet (only the treasurer can sign here)",
+"还没签名（只有查账可以签这一格）": "Not signed yet (only the auditor can sign here)",
+"已签名": "Signed",
+"签名已拿掉。": "Signature removed.",
+"签名已保存。两个签名都齐了，已通知文书。": "Signature saved. Both signatures are in; the secretary has been notified.",
+"签名已保存，已通知查账来签名。": "Signature saved. The auditor has been notified to sign.",
+"签名已保存，已通知财政来签名。": "Signature saved. The treasurer has been notified to sign.",
+"只有财政可以签「财政签名」。": "Only the treasurer can sign \"Treasurer signature\".",
+"只有查账可以签「查账签名」。": "Only the auditor can sign \"Auditor signature\"."
 }
