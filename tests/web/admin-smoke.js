@@ -314,7 +314,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
     printFinReport(); window.open = keep;
     return { html, imgs: (html.match(/<img src="data:image\/png/g) || []).length };
   });
-  if (!/2027年播恩堂青年团契预算案/.test(pr.html) || !/财政：张三/.test(pr.html) || !/查账：李四/.test(pr.html) || pr.imgs !== 1 || /rp-warn|fin-names/.test(pr.html) || !/size:A4/.test(pr.html))
+  if (!/2027年播恩堂青年团契预算案/.test(pr.html) || !/财政：张三/.test(pr.html) || !/查账：李四/.test(pr.html) || pr.imgs !== 1 || /rp-warn|fin-names/.test(pr.html) || !/size:A4/.test(pr.html) || (pr.html.match(/class="line"/g) || []).length !== 2)
     fail('财政报告打印不对：' + pr.html.slice(0, 300));
 
   // 打印视窗：上方有「返回后台」，按了会关掉分页（手机开新分页后没有返回键）

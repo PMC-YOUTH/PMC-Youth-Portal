@@ -2189,15 +2189,15 @@ function rejectClaim(claimId) {
     const box = prev.cloneNode(true);
     box.querySelectorAll('.rp-warn').forEach(x => x.remove());
     const names = box.querySelector('.fin-names'), spans = names ? [...names.querySelectorAll('span')].map(x => x.textContent) : ['财政：', '查账：'];
-    const img = id => { const c = document.getElementById(id); return c && !c._empty ? '<img src="' + c.toDataURL('image/png') + '">' : '<div class="blank"></div>'; };
-    const sig = '<table class="sig"><tr><td><b>' + escapeHtml(spans[0] || '') + '</b>' + img('sigT') + '</td><td><b>' + escapeHtml(spans[1] || '') + '</b>' + img('sigA') + '</td></tr></table>';
+    const img = id => { const c = document.getElementById(id); return '<div class="box">' + (c && !c._empty ? '<img src="' + c.toDataURL('image/png') + '">' : '') + '</div>'; };
+    const sig = '<table class="sig"><tr><td><b>' + escapeHtml(spans[0] || '') + '</b>' + img('sigT') + '<div class="line"></div></td><td><b>' + escapeHtml(spans[1] || '') + '</b>' + img('sigA') + '<div class="line"></div></td></tr></table>';
     if (names) names.outerHTML = sig; else box.insertAdjacentHTML('beforeend', sig);
     const title = (box.querySelector('div') || {}).textContent || '财政报告';
     const css = '@page{size:A4 portrait;margin:15mm;} body{margin:0;font-family:"Times New Roman","Songti SC","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;color:#000;}' +
       '.fin-scroll{overflow:visible;padding:1px;} .fin-rep{width:calc(100% - 2px);border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;} .fin-rep td,.fin-rep th{padding:3px 8px;white-space:normal;}' +
       '.fin-rep th{border-bottom:1px solid #000;} .fin-rep td.n{text-align:right;white-space:nowrap;} .fin-rep .mid{border-left:1px solid #000;} .fin-rep tr.tot td.n{border-top:1px solid #000;font-weight:700;}' +
       '.fin-box{border:1px solid #000;} .sig{width:100%;margin-top:28px;border-collapse:collapse;} .sig td{width:50%;text-align:center;vertical-align:top;font-size:13px;}' +
-      '.sig img{display:block;margin:8px auto 0;max-width:150px;max-height:75px;} .sig .blank{height:75px;}';
+      '.sig .box{height:83px;display:flex;align-items:flex-end;justify-content:center;} .sig img{display:block;max-width:150px;max-height:75px;} .sig .line{width:180px;margin:4px auto 0;border-top:1px solid #000;}';
     if (window.PMC_PDF && PMC_PDF.usePdfFile()) return phonePdf({ title: title, css: css, body: box.innerHTML, margin: 15 });
     const w = window.open('', '_blank');
     if (!w) return toast('浏览器挡住了弹出视窗，请允许后再试。', true);
