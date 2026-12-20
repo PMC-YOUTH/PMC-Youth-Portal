@@ -212,6 +212,14 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
     await page.setViewportSize(vp);
     if (!rpcCalls.includes('reorder_ministries') || order.join('|') !== '2.1　丙|2.2　甲|2.3　乙') fail('拖拉排序不对：' + order.join('|'));
   }
+  // 文书看全部组：照序号排（组别 → 类别 → 序号），不是全部组混在同一个类别里
+  const allOrder = await page.evaluate(() => {
+    const mk = (id, g, c, sr) => ({ '事工编号': id, '组别': g, '类别': c, '序号': sr, '事工名称': id });
+    renderMinistryLists([mk('E', '信仰组', '牧区青团事工', '2.1'), mk('D', '行政组', '教区 & 年会青团事工', '1.3'), mk('B', '行政组', '聚会', '1.2'), mk('A', '行政组', '牧区青团事工', '1.1'), mk('F', '信仰组', '聚会', '2.10'), mk('G', '信仰组', '聚会', '2.9')], {}, 1);
+    return { names: [...document.querySelectorAll('#ministryList .ministry-name')].map((x) => x.textContent.replace('⠿', '').trim().split('　')[0]).join(','),
+      groups: [...document.querySelectorAll('#ministryList .ministry-group-title')].map((x) => x.textContent).join(',') };
+  });
+  if (allOrder.names !== '1.1,1.2,1.3,2.1,2.9,2.10' || allOrder.groups !== '行政组,信仰组') fail('事工清单没有照序号排：' + JSON.stringify(allOrder));
   // 粗体按钮：选取文字 → 前后加 **；再按一次拿掉
   const bold = await page.evaluate(() => {
     const t = document.getElementById('ministryResult'); t.value = '出席 12 人'; t.setSelectionRange(3, 5); mdBold('ministryResult'); const a = t.value;

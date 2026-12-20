@@ -231,6 +231,8 @@
     .ministry-summary-card .label { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
     .ministry-summary-card .value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .ministry-category { margin-bottom: 22px; }
+    .ministry-group { margin-bottom: 26px; }
+    .ministry-group-title { font-size: 17px; font-weight: 800; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #E7EFEA; color: var(--primary); }
     .ministry-category-title { font-size: 15px; font-weight: 700; margin: 0 0 10px; padding-left: 10px; border-left: 3px solid var(--sprout); }
     .ministry-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; }
     .ministry-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
@@ -2442,8 +2444,19 @@ function closeReceiptImage() {
   }
 
   function renderMinistryLists(ministries,updateMap,meetingNo){
-    const order=['牧区青团事工','聚会','教区 & 年会青团事工'];
-    const html=order.map(category=>{const rows=ministries.filter(m=>String(m['类别'])===category);if(!rows.length)return ''; rows.sort((a,b)=>String(a['序号']||'').localeCompare(String(b['序号']||''),undefined,{numeric:true})); return `<div class="ministry-category"><h3 class="ministry-category-title">${escapeHtml(category)}</h3>${rows.map(m=>renderMinistryCard(m,updateMap[String(m['事工编号'])]||null,meetingNo)).join('')}</div>`;}).join('');
+    // 照序号排（跟打印出来的报告一样）：先按组别（1 行政组、2 信仰组…），组里再分类别，类别里照序号
+    const cats=['牧区青团事工','聚会','教区 & 年会青团事工'], groupOrder=['行政组','信仰组','见证组','宣教组','公民组','团契组'];
+    const groups=groupOrder.concat([...new Set(ministries.map(m=>String(m['组别']||'')))].filter(g=>!groupOrder.includes(g)));
+    const bySerial=(a,b)=>String(a['序号']||'').localeCompare(String(b['序号']||''),undefined,{numeric:true});
+    const multi=new Set(ministries.map(m=>String(m['组别']||''))).size>1;
+    const html=groups.map(group=>{
+      const gRows=ministries.filter(m=>String(m['组别']||'')===group); if(!gRows.length) return '';
+      const inner=cats.concat([...new Set(gRows.map(m=>String(m['类别']||'')))].filter(c=>!cats.includes(c))).map(category=>{
+        const rows=gRows.filter(m=>String(m['类别']||'')===category).sort(bySerial); if(!rows.length) return '';
+        return `<div class="ministry-category"><h3 class="ministry-category-title">${escapeHtml(category)}</h3>${rows.map(m=>renderMinistryCard(m,updateMap[String(m['事工编号'])]||null,meetingNo)).join('')}</div>`;
+      }).join('');
+      return multi?`<div class="ministry-group"><h2 class="ministry-group-title">${escapeHtml(group)}</h2>${inner}</div>`:inner;
+    }).join('');
     const hint=html&&!currentUser.readOnly&&ministries.some(m=>isMinistryOffice()||String(m['组别'])===String(currentUser.group||''))?'<div class="mi-hint">按住事工名称左边的 ⠿ 上下拖拉，可以调整顺序，序号会自动更新。</div>':'';
     document.getElementById('ministryList').innerHTML=html?hint+html:'<div class="notice-box">目前没有事工资料。第一次会议可以点击「新增事工」。</div>';
   }
