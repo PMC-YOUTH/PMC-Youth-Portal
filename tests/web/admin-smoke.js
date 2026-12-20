@@ -325,6 +325,23 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   await page.waitForTimeout(500);
   if (!pop.isClosed() || !hidden) fail('打印视窗的「返回后台」不对：closed=' + pop.isClosed() + ' printHidden=' + hidden);
 
+  // 手机（iPhone 加入主屏幕不能打印）：财政报告直接产生 PDF 档，出现「分享 / 下载」视窗
+  const pdfOf = async (fn) => {
+    await page.evaluate((f) => { window.__keepUse = PMC_PDF.usePdfFile; PMC_PDF.usePdfFile = () => true; window[f](); }, fn);
+    await page.waitForSelector('#pmcPdfReady [data-act="dl"]', { timeout: 30000 });
+    const r = await page.evaluate(async () => {
+      const a = document.querySelector('#pmcPdfReady [data-act="dl"]'); const b = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
+      const head = String.fromCharCode(...b.slice(0, 5)), pages = (new TextDecoder('latin1').decode(b).match(/\/Type \/Page\b/g) || []).length;
+      document.querySelector('#pmcPdfReady [data-act="close"]').click(); PMC_PDF.usePdfFile = window.__keepUse;
+      return { head, size: b.length, pages, name: a.download, b64: process_b64(b) };
+      function process_b64(u) { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+    });
+    if (process.env.PDF_OUT) require('fs').writeFileSync(process.env.PDF_OUT + '/' + fn + '.pdf', Buffer.from(r.b64, 'base64'));
+    return r;
+  };
+  const fp = await pdfOf('printFinReport');
+  if (fp.head !== '%PDF-' || fp.pages !== 1 || fp.size < 5000 || !/预算案\.pdf$/.test(fp.name)) fail('手机财政报告 PDF 不对：' + JSON.stringify({ ...fp, b64: undefined }));
+
   // 轮值表导出 Word（用目前表格内容，在浏览器生成）
   const rsw = await page.evaluate(async () => {
     rosterDraft = { weeks: [
@@ -337,6 +354,8 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
     return { pages, ok: /保存 Word/.test(document.getElementById('pdfResult').textContent), btn: document.getElementById('wordBtn').innerText };
   });
   if (rsw.pages !== 2 || !rsw.ok || rsw.btn !== '下载 Word') fail('轮值表导出 Word 不对：' + JSON.stringify(rsw));
+  const rp = await pdfOf('printRosterPreview');
+  if (rp.head !== '%PDF-' || rp.pages !== 2) fail('手机轮值表 PDF 不对：' + JSON.stringify({ ...rp, b64: undefined }));
 
   // 登出
   await page.evaluate(() => logout());

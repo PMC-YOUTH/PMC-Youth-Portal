@@ -10,6 +10,8 @@ const V = path.join(__dirname, '..', '..', 'web', 'vendor');
 const EXPECTED = {
   'supabase-2.45.4.js': 'sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o',
   'jszip-3.10.1.min.js': 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG',
+  'html2canvas-1.4.1.min.js': 'sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H',
+  'jspdf-2.5.1.umd.min.js': 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk',
 };
 
 test('vendor 档案的 SHA-384 跟 npm 官方版本一致', () => {
