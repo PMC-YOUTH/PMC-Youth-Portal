@@ -51,7 +51,8 @@ test('年度计划：自己组可以新增（序号自动编），别组不行�
   await tx(U.faith, async (c) => {
     const r1 = (await c.query('select public.save_ministry_plan($1) r', [plan({ name: '新事工一', budget: '150' })])).rows[0].r;
     const r2 = (await c.query('select public.save_ministry_plan($1) r', [plan({ name: '新事工二' })])).rows[0].r;
-    assert.deepStrictEqual([r1.ministry['序号'], r2.ministry['序号']], ['2.1', '2.2']);
+    // 信仰组今年已经有一个事工（U.mFaith），所以新的接在后面（序号规则另有测试：ministry_serial.test.js）
+    assert.deepStrictEqual([r1.ministry['序号'], r2.ministry['序号']], ['2.2', '2.3']);
     assert.strictEqual(Number(r1.ministry['预算']), 150);
     await fails(c, 'select public.save_ministry_plan($1)', [plan({ group: '见证组' })], /不能查看其他组/);
     await fails(c, 'select public.save_ministry_plan($1)', [plan({ category: '乱写' })], /类别不正确/);

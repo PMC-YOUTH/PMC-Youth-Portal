@@ -2424,6 +2424,9 @@ function closeReceiptImage() {
 
   function getMinistryById(id){return (ministryData.ministries||[]).find(m=>String(m['事工编号'])===String(id));}
 
+  // 新增 / 编辑 / 删除后：清掉快取，背景重新读一次（画面先显示刚改好的，读到后再更新序号）
+  function reloadMinistryQuietly(){ Object.keys(ministryCache).forEach(k=>delete ministryCache[k]); loadMinistryData(); }
+
   // 删除写错的事工（资料保留，标记为已停用；需要还原请联系管理员）
   function deleteMinistryPlanClient(id){
     const m=getMinistryById(id); if(!m)return alert('找不到事工。');
@@ -2434,8 +2437,8 @@ function closeReceiptImage() {
         showLoading(false);
         if(!res||!res.success)return alert(res&&res.message||'删除失败');
         ministryData.ministries=(ministryData.ministries||[]).filter(x=>String(x['事工编号'])!==String(id));
-        Object.keys(ministryCache).forEach(k=>delete ministryCache[k]);
         renderMinistry();
+        reloadMinistryQuietly();   // 后面的事工序号会往前补
         toast('事工已删除。');
       })
       .withFailureHandler(err=>{showLoading(false);alert('系统发生错误：'+err.message);})
@@ -2479,9 +2482,8 @@ function closeReceiptImage() {
           if(idx>=0) ministryData.ministries[idx]=res.ministry;
           else ministryData.ministries=(ministryData.ministries||[]).concat([res.ministry]);
           renderMinistry();
-        } else {
-          loadMinistryData();
         }
+        reloadMinistryQuietly();   // 序号由系统重新编号，其他事工的序号可能也变了
       })
       .withFailureHandler(err=>{showLoading(false);alert('系统发生错误：'+err.message);})
       .saveMinistryPlan(token,data);
