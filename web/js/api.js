@@ -74,6 +74,7 @@
     rows = await signLinks(rows, 'meeting-docs', '档案路径', '档案链接');
     return signLinks(rows, 'meeting-docs', 'Word路径', 'Word链接');
   }
+  var PDF_HINT_FIN = '要 PDF 的话，请按上面的「打印 / 存成 PDF」，再选「存成 PDF」。';
   var PDF_HINT = '这个版本不会自动产生 PDF。要 PDF 的话，请在预览画面按「列印」，再选「存成 PDF」。';
   async function reportSource(year, no) {
     var src = await rpc('get_ministry_report_source', { p_year: Number(year), p_meeting_no: Number(no) });
@@ -320,11 +321,11 @@
       if (Number(month) === 0) {   // 预算案：只用全年报告里的预算数字
         var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
         var b = await window.PMC_REPORTS.buildFinanceBudget(full, saved);
-        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
+        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT_FIN, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
       }
       var rep = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) })).report;
       var out = await window.PMC_REPORTS.buildFinanceReport(rep, saved);
-      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
+      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT_FIN, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
     }),
     saveGeneratedToDrive: safe(async function (_t, p) {
       p = p || {};

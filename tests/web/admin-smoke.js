@@ -304,6 +304,19 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   if (!sg.aLocked || sg.tLocked || sg.aBtns !== 'none' || !/只有查账/.test(sg.aInfo) || !/已通知查账/.test(sg.msg) || !/已签名：财政乙/.test(sg.tInfo))
     fail('财政报告签名画面不对：' + JSON.stringify(sg));
 
+  // 财政报告「打印 / 存成 PDF」：印画面预览 + 签名，不含红色提示
+  const pr = await page.evaluate(() => {
+    const r = { year: 2027, income: [{ label: '奉献', budget: 5000, actual: 0 }], expense: [{ label: '信仰组', budget: 410, actual: 0 }], incomeBudget: 5000, expenseBudget: 410, treasurer: '张三', auditor: '李四' };
+    document.getElementById('frPreview').innerHTML = finBudgetHtml(r) + '<div class="rp-warn">x</div>';
+    sigSetup('sigT'); sigSetup('sigA'); const c = document.getElementById('sigT'); c.getContext('2d').fillRect(10, 10, 50, 20); c._empty = false;
+    let html = '', printed = false; const keep = window.open;
+    window.open = () => ({ document: { write: (h) => { html += h; }, close() {} }, focus() {}, print() { printed = true; } });
+    printFinReport(); window.open = keep;
+    return { html, imgs: (html.match(/<img src="data:image\/png/g) || []).length };
+  });
+  if (!/2027年播恩堂青年团契预算案/.test(pr.html) || !/财政：张三/.test(pr.html) || !/查账：李四/.test(pr.html) || pr.imgs !== 1 || /rp-warn|fin-names/.test(pr.html) || !/size:A4/.test(pr.html))
+    fail('财政报告打印不对：' + pr.html.slice(0, 300));
+
   // 轮值表导出 Word（用目前表格内容，在浏览器生成）
   const rsw = await page.evaluate(async () => {
     rosterDraft = { weeks: [

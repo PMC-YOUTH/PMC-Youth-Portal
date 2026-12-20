@@ -1441,5 +1441,12 @@
 "保存顺序失败": "Couldn't save the order",
 "选取文字后按，报告里会变粗体": "Select text, then tap to make it bold in the report",
 "跳到这一组的事工": "Jump to this group's ministries",
-"这一组还没有事工。": "This group has no ministries yet."
+"这一组还没有事工。": "This group has no ministries yet.",
+"生成 Word": "Generate Word",
+"打印 / 存成 PDF": "Print / Save as PDF",
+"报告还在载入，请稍等再按。": "The report is still loading. Please wait and try again.",
+"要 PDF 的话，请按上面的「打印 / 存成 PDF」，再选「存成 PDF」。": "For a PDF, tap \"Print / Save as PDF\" above, then choose \"Save as PDF\".",
+"按「财政报告」→ 检查 → 财政签「财政签名」、按「保存签名」（系统会通知查账）→ 查账签「查账签名」、按「保存签名」（系统会通知文书）。": "Tap \"Finance report\" → check it → the treasurer signs \"Treasurer signature\" and taps \"Save signature\" (the auditor is notified) → the auditor signs \"Auditor signature\" and taps \"Save signature\" (the secretary is notified).",
+"要 Word 按「生成 Word」；要 PDF 按「打印 / 存成 PDF」，再选「存成 PDF」（手机在分享 / 打印选项里）。": "For Word, tap \"Generate Word\"; for PDF, tap \"Print / Save as PDF\" and choose \"Save as PDF\" (on a phone it's in the share / print options).",
+"过目没问题再按「存进 Drive」。保存的签名议案里的财政报告也会自动用。": "When it looks right, tap \"Save to Drive\". Saved signatures are also used automatically in the finance report inside meeting motions."
 }
