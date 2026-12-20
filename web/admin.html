@@ -2199,7 +2199,7 @@ function rejectClaim(claimId) {
       '.fin-rep th{border-bottom:1px solid #000;} .fin-rep td.n{text-align:right;white-space:nowrap;} .fin-rep .mid{border-left:1px solid #000;} .fin-rep tr.tot td.n{border-top:1px solid #000;font-weight:700;}' +
       '.fin-box{border:1px solid #000;} .sig{width:100%;margin-top:28px;border-collapse:collapse;} .sig td{width:50%;text-align:center;vertical-align:top;font-size:13px;}' +
       '.sig img{display:block;margin:8px auto 0;max-width:150px;max-height:75px;} .sig .blank{height:75px;}';
-    w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title) + '</title><style>' + css + '</style></head><body>' + box.innerHTML + '</body></html>');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(title) + '</title><style>' + css + '</style>' + PRINT_BAR_HEAD + '</head><body>' + PRINT_BAR_BODY + box.innerHTML + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 400);
   }
 
@@ -3067,13 +3067,20 @@ function submitOfferingData() {
     return html + '</div>';
   }
 
+  /* 打印视窗上方的工具列（打印时不会印出来）：手机开新分页后没有返回键，所以放「返回后台」和「打印」 */
+  const PRINT_BAR_HEAD = '<style>.pbar{position:sticky;top:0;z-index:99;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin:0 0 14px;background:#1F3A2E;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;}' +
+    '.pbar button{font-size:17px;font-weight:600;padding:10px 18px;border-radius:10px;border:0;cursor:pointer;} .pbar .pb-back{background:#fff;color:#1F3A2E;} .pbar .pb-print{background:#E9C46A;color:#1F2A24;}' +
+    '.pbar .pb-msg{font-size:14px;flex-basis:100%;} @media print{.pbar{display:none !important;}}</style>' +
+    '<scr' + 'ipt>function pbBack(){try{if(window.opener)window.opener.focus();}catch(e){}window.close();setTimeout(function(){if(!window.closed){if(history.length>1)history.back();else document.getElementById("pbMsg").textContent="如果没有回到后台：请按浏览器的分页按钮，把这个分页关掉。";}},300);}</scr' + 'ipt>';
+  const PRINT_BAR_BODY = '<div class="pbar"><button class="pb-back" onclick="pbBack()">← 返回后台</button><button class="pb-print" onclick="window.print()">打印 / 存成 PDF</button><span class="pb-msg" id="pbMsg"></span></div>';
+
   function printReportPreview() {
     const docs = [].slice.call(document.querySelectorAll('#rpBody .rp-doc')); if (!docs.length) return; const doc = { outerHTML: docs.map(d => d.outerHTML).join('<div style="page-break-after:always"></div>') };
     const w = window.open('', '_blank');
     if (!w) return toast('浏览器挡住了弹出视窗，请允许弹出视窗后再试。', true);
     const css = [].map.call(document.querySelectorAll('style'), s => s.textContent).join('\n');
     w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(document.getElementById('rpTitle').innerText) + '</title><style>' + css +
-      ' body{background:#fff;padding:0;margin:0;} .rp-doc{border:none;padding:0;} .rp-table tr.rp-stale td{background:none;} @page{size:A4;margin:12mm;} .rp-group{break-inside:auto;page-break-after:always;} .rp-group:last-child{page-break-after:auto;}</style></head><body>' + doc.outerHTML + '</body></html>');
+      ' body{background:#fff;padding:0;margin:0;} .rp-doc{border:none;padding:0;} .rp-table tr.rp-stale td{background:none;} @page{size:A4;margin:12mm;} .rp-group{break-inside:auto;page-break-after:always;} .rp-group:last-child{page-break-after:auto;}</style>' + PRINT_BAR_HEAD + '</head><body>' + PRINT_BAR_BODY + doc.outerHTML + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
   }
 
@@ -4195,7 +4202,7 @@ function submitOfferingData() {
     const w = window.open('', '_blank');
     if (!w) return toast('浏览器挡住了弹出视窗，请允许后再试。', true);
     const css = '.pdf-page{page-break-after:always;} .pdf-page:last-child{page-break-after:auto;} body{margin:0;font-family:"Songti SC","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;} .pdf-title{text-align:center;font-weight:700;font-size:18px;margin:0 0 10px;} .pdf-table{border-collapse:collapse;width:100%;font-size:12px;} .pdf-table th{background:#5B3F78;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;} .pdf-table th,.pdf-table td{border:1px solid #333;padding:5px 4px;text-align:center;} .pdf-table tr.sp td{background:#DDEAF3;-webkit-print-color-adjust:exact;print-color-adjust:exact;} .pdf-table tr.mg td{background:#E9F1E1;-webkit-print-color-adjust:exact;print-color-adjust:exact;} @page{size:A4 landscape;margin:12mm;}';
-    w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(document.getElementById('pdfTitle').value) + '</title><style>' + css + '</style></head><body>' + document.getElementById('pdfPreview').innerHTML + '</body></html>');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(document.getElementById('pdfTitle').value) + '</title><style>' + css + '</style>' + PRINT_BAR_HEAD + '</head><body>' + PRINT_BAR_BODY + document.getElementById('pdfPreview').innerHTML + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
   }
 

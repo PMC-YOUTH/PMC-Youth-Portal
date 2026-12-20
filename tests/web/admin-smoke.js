@@ -317,6 +317,14 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   if (!/2027年播恩堂青年团契预算案/.test(pr.html) || !/财政：张三/.test(pr.html) || !/查账：李四/.test(pr.html) || pr.imgs !== 1 || /rp-warn|fin-names/.test(pr.html) || !/size:A4/.test(pr.html))
     fail('财政报告打印不对：' + pr.html.slice(0, 300));
 
+  // 打印视窗：上方有「返回后台」，按了会关掉分页（手机开新分页后没有返回键）
+  const [pop] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => printFinReport())]);
+  await pop.waitForSelector('.pbar .pb-back');
+  const hidden = await pop.evaluate(() => [...document.styleSheets].some((ss) => [...ss.cssRules].some((r) => r.media && r.media.mediaText === 'print' && /pbar/.test(r.cssText))));
+  await pop.click('.pbar .pb-back');
+  await page.waitForTimeout(500);
+  if (!pop.isClosed() || !hidden) fail('打印视窗的「返回后台」不对：closed=' + pop.isClosed() + ' printHidden=' + hidden);
+
   // 轮值表导出 Word（用目前表格内容，在浏览器生成）
   const rsw = await page.evaluate(async () => {
     rosterDraft = { weeks: [
