@@ -47,6 +47,9 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const page = await browser.newPage();
   const errors = [];
   const rpcCalls = [];
+  let uploadFails = false;
+  const override = {};   // 个别测试要的假回应：函数名 → (送出的资料) => 回应（{ error } = 资料库拒绝）
+  const sent = [];       // override 收到的资料
   const externals = [];   // 网页不应该再向外部（CDN）载入任何东西
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -58,6 +61,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       return route.fulfill({ json: { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: 'r', user: authUser } });
     }
     if (url.startsWith(SUPA + '/auth/v1/user')) return route.fulfill({ json: authUser });
+    if (url.startsWith(SUPA + '/auth/v1/logout')) rpcCalls.push('auth-logout');
     if (url.startsWith(SUPA + '/auth/v1/logout')) return route.fulfill({ status: 204, body: '' });
     if (url.startsWith(SUPA + '/storage/v1/object/sign/')) {
       const bucket = url.split('/object/sign/')[1].split('/')[0];
@@ -65,9 +69,16 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       const paths = (JSON.parse(route.request().postData() || '{}').paths) || [];
       return route.fulfill({ json: paths.map((p) => ({ path: p, signedURL: `/object/sign/${bucket}/${p}?token=t`, error: null })) });
     }
+    if (url.startsWith(SUPA + '/storage/v1/object/receipts/')) {
+      rpcCalls.push('upload-receipt');
+      return uploadFails ? route.fulfill({ status: 413, json: { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' } })
+        : route.fulfill({ json: { Key: 'receipts/x', Id: 'x' } });
+    }
     if (url.startsWith(SUPA + '/rest/v1/rpc/')) {
       const fn = url.split('/rpc/')[1].split('?')[0];
       rpcCalls.push(fn);
+      const body = JSON.parse(route.request().postData() || '{}');
+      if (override[fn]) { sent.push({ fn, body }); const o = override[fn](body); return route.fulfill(o.error ? { status: 400, json: { message: o.error, code: 'P0001' } } : { json: o }); }
       if (fn === 'get_my_session') return route.fulfill({ json: session });
       if (fn === 'list_accounts') return route.fulfill({ json: accounts });
       if (fn === 'get_admin_events') return route.fulfill({ json: adminEvents });
@@ -119,6 +130,9 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const fail = (m) => { console.error('FAIL ' + m); process.exitCode = 1; };
 
   await page.goto(SITE + 'admin.html');
+  // 模拟旧版留下来的资料：重新打开时要清掉
+  await page.evaluate(() => { localStorage.setItem('pmcy_admin_cache_x', '{"members":[1]}'); localStorage.setItem('pmcyouth-auth-ivvsxzojghvyuvjobrtp', '{}'); });
+  await page.reload();
   await page.waitForSelector('#loginId');
   await page.fill('#loginId', 'pmc.test@example.com');
   await page.fill('#loginPin', 'password123');
@@ -127,8 +141,12 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   if (!rpcCalls.includes('get_my_session')) fail('没有呼叫 get_my_session');
   console.log('登入后的使用者：', await page.evaluate(() => currentUser && currentUser.name + ' / ' + currentUser.role));
   // 测试版和正式版同网址：登入资料要按专案分开存，不能用共用的位置
-  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('pmcyouth-auth') === 0));
+  // 而且只放在这个分页（sessionStorage），关掉分页就没有；以前留在 localStorage 的要清掉
+  const authKeys = (where) => page.evaluate((w) => Object.keys(window[w]).filter((k) => /^(pmcyouth-auth|pmcy_admin_cache_)/.test(k)).sort(), where);
+  const keys = (await authKeys('sessionStorage')).filter((k) => k.indexOf('pmcyouth-auth') === 0);
   if (keys.join() !== 'pmcyouth-auth-ivvsxzojghvyuvjobrtp') fail('登入资料的储存位置不对：' + keys.join());
+  const left = await authKeys('localStorage');
+  if (left.length) fail('契友资料或登入凭证还留在 localStorage：' + left.join());
 
   // 账号管理
   await page.evaluate(() => loadAccounts());
@@ -321,7 +339,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const [pop] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => printFinReport())]);
   await pop.waitForSelector('.pbar .pb-back');
   const hidden = await pop.evaluate(() => [...document.styleSheets].some((ss) => [...ss.cssRules].some((r) => r.media && r.media.mediaText === 'print' && /pbar/.test(r.cssText))));
-  await pop.click('.pbar .pb-back');
+  await pop.click('.pbar .pb-back').catch((e) => { if (!pop.isClosed()) throw e; });   // 分页可能在点击动作结束前就关了，这正是要的结果
   await page.waitForTimeout(500);
   if (!pop.isClosed() || !hidden) fail('打印视窗的「返回后台」不对：closed=' + pop.isClosed() + ' printHidden=' + hidden);
 
@@ -357,9 +375,116 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const rp = await pdfOf('printRosterPreview');
   if (rp.head !== '%PDF-' || rp.pages !== 2) fail('手机轮值表 PDF 不对：' + JSON.stringify({ ...rp, b64: undefined }));
 
-  // 登出
+  // ---------- 2026-12-23 修正 ----------
+  const dialogs = []; let answer = true;
+  page.on('dialog', async (d) => { dialogs.push(d.message()); if (answer === false) await d.dismiss(); else await d.accept(typeof answer === 'string' ? answer : undefined); });
+  const wait = (ms) => page.waitForTimeout(ms);
+  await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((o) => o.classList.remove('show')); showSection('claims'); openClaimModal(); });
+  const clm = () => page.evaluate(() => ({ open: document.getElementById('claimModal').classList.contains('show'), err: document.getElementById('clmErr').textContent,
+    amt: document.getElementById('clmAmt').value, desc: document.getElementById('clmDesc').value, files: document.getElementById('clmFile').files.length,
+    btn: document.getElementById('clmBtn').innerText, off: document.getElementById('clmBtn').disabled }));
+  const uploads = () => rpcCalls.filter((x) => x === 'upload-receipt').length;
+  const claimsSent = () => sent.filter((x) => x.fn === 'submit_claim');
+  override.submit_claim = () => ({ error: '金额太大了，请检查。' });
+  await page.fill('#clmAmt', '45.50'); await page.fill('#clmDesc', '买点心');
+  await page.click('#clmBtn');
+  if (!/附上收据/.test((await clm()).err)) fail('没有收据时应该提示');
+  await page.setInputFiles('#clmFile', { name: 'r.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('abc') });
+  // 上传失败：不能提交，表单要留着
+  uploadFails = true; await page.click('#clmBtn'); await wait(500);
+  let cf = await clm();
+  if (!cf.open || !/收据上传失败.*档案太大/.test(cf.err) || cf.amt !== '45.50' || cf.files !== 1 || cf.off || claimsSent().length) fail('收据上传失败时不对：' + JSON.stringify(cf));
+  // 伺服器拒绝：显示原因，表单要留着
+  uploadFails = false; await page.click('#clmBtn'); await wait(500);
+  cf = await clm();
+  if (!cf.open || !/还没有提交：金额太大了/.test(cf.err) || cf.desc !== '买点心' || cf.off || cf.btn !== '提交') fail('提交被拒绝时不对：' + JSON.stringify(cf));
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/claim-err.png' });
+  // 一样的 Claim：先问；按取消就不送，按确定才送；收据不用重新上传
+  override.submit_claim = (b) => b.p_data.confirmDuplicate ? { success: true, message: '报销已提交，财政会收到 Email 通知。' } : { success: false, duplicate: true, id: 'CLM-0001', message: '你刚刚已经提交过一张一样的 Claim（CLM-0001，RM45.50）。' };
+  const up0 = uploads(); answer = false; await page.click('#clmBtn'); await wait(400);
+  cf = await clm();
+  if (!cf.open || !/没有再提交/.test(cf.err) || !/一样的 Claim/.test(dialogs.at(-1) || '')) fail('重复的 Claim 没有先问：' + JSON.stringify(cf));
+  answer = true; await page.click('#clmBtn'); await wait(600);
+  cf = await clm();
+  if (cf.open || cf.amt || cf.desc || cf.files || cf.err) fail('提交成功后表单没有清空：' + JSON.stringify(cf));
+  if (uploads() !== up0) fail('重新提交时收据又上传了一次');
+  if (!/^\d{4}\/.+\.jpg$/.test(claimsSent().at(-1).body.p_data.receiptPath)) fail('Claim 没有带收据：' + JSON.stringify(claimsSent().at(-1).body));
+
+  // 标记已付款：只能选现金 / 银行转账；撤销批准要写原因
+  override.mark_claim_paid = () => ({ success: true, message: 'ok' }); override.unapprove_claim = () => ({ success: true, message: 'ok' });
+  await page.evaluate(() => { adminData.claims = [{ '报销编号': 'CLM-0002', '申请人姓名': '张三', '申请人邮箱': 'zhang@example.com', '报销日期': '2026-12-01T00:00:00', '报销说明': '点心', '组别': '信仰组', '金额': 50, '状态': 'APPROVED' }]; renderClaims(); });
+  await page.click('#claimList button:has-text("标记已付款")');
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/pay.png' });
+  await page.click('#payModal button:has-text("银行转账")'); await wait(400);
+  if (JSON.stringify(sent.at(-1)) !== JSON.stringify({ fn: 'mark_claim_paid', body: { p_id: 'CLM-0002', p_method: '银行转账', p_remark: '' } })) fail('标记已付款不对：' + JSON.stringify(sent.at(-1)));
+  answer = '金额写错';
+  await page.evaluate(() => { adminData.claims = [{ '报销编号': 'CLM-0002', '申请人姓名': '张三', '申请人邮箱': 'zhang@example.com', '报销日期': '2026-12-01T00:00:00', '报销说明': '点心', '组别': '信仰组', '金额': 50, '状态': 'APPROVED' }]; renderClaims(); });
+  await page.click('#claimList button:has-text("撤销批准")'); await wait(400);
+  if (JSON.stringify(sent.at(-1)) !== JSON.stringify({ fn: 'unapprove_claim', body: { p_id: 'CLM-0002', p_reason: '金额写错' } })) fail('撤销批准不对：' + JSON.stringify(sent.at(-1)));
+  answer = true;
+
+  // 财政：签名后有改动的提示；同名预算项目列完整名称；自动产生的交易锁住；修改奉献
+  const finRep = { year: 2026, month: 12, title: 't', income: [{ label: '奉献', budget: 5000, actual: 120 }], expense: [{ label: '信仰组', budget: 800, actual: 2 }], balances: { '奉献在手': 118, '现金在手': 0, '银行存款': 0 },
+    incomeBudget: 5000, incomeTotal: 120, expenseBudget: 800, expenseTotal: 2, others: [], treasurer: '财政乙', auditor: '查账丙' };
+  const txn = (o) => Object.assign({ '交易日期': '2026-03-02T00:00:00', '类别': '奉献', '组别': '', '说明': 'x', '金额': 120, '账户': '奉献在手', '转入账户': '', '备注': '', '记录人': '财政乙', '参考编号': '' }, o);
+  override.get_finance_data = () => ({ success: true, year: 2026, month: 12, role: '管理员', canWrite: true, summary: finRep, staleSigs: [{ month: 3, label: 'x' }, { month: 0, label: 'y' }],
+    budget: [{ type: '支出', item: '青年主日捐', desc: '（年会）', budget: 920 }, { type: '支出', item: '青年主日捐', desc: '（教区）', budget: 460 }, { type: '收入', item: '奉献', desc: '（RM120 * 47）', budget: 5640 }],
+    txns: [txn({ '交易编号': 'FIN-0001', '类型': '收入', '参考编号': 'OFF-0001' }), txn({ '交易编号': 'FIN-0002', '类型': '支出', '类别': '活动', '账户': '现金', '参考编号': 'CLM-0002' }), txn({ '交易编号': 'FIN-0003', '类型': '支出', '类别': '文具' })],
+    offerings: [{ id: 'OFF-0001', date: '2026-03-02T00:00:00', eventName: '以前的聚会名', attendance: 30, amount: 120, counter: '李四', remark: '备' }], groups: ['信仰组'], accounts: ['奉献在手', '现金', '银行'] });
+  override.get_finance_report_preview = () => ({ success: true, report: finRep });
+  override.get_finance_signatures = () => ({ success: true, sigs: {}, meta: { treasurer: { by: '财政乙', at: '2026-04-01 10:00', changed: true } }, canSign: { treasurer: true, auditor: false } });
+  await page.evaluate(() => showSection('finance')); await wait(700);
+  const stale = await page.evaluate(() => { const el = document.getElementById('finStale'); return { show: el.style.display !== 'none', text: el.textContent }; });
+  if (!stale.show || !/签名后有改动.*一月至\s*三月.*预算案/.test(stale.text)) fail('没有提示签名后有改动：' + JSON.stringify(stale));
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/fin-stale.png' });
+  await page.click('#finStale button >> nth=0'); await wait(500);
+  const sigSt = await page.evaluate(() => ({ m: document.getElementById('frMonth').value, t: document.getElementById('sigTInfo').textContent, cls: document.getElementById('sigTInfo').className }));
+  if (sigSt.m !== '3' || !/签名后数字有改动，请重新签名。之前的签名：财政乙/.test(sigSt.t) || /ok/.test(sigSt.cls)) fail('签名格没有说明有改动：' + JSON.stringify(sigSt));
+  if (process.env.SHOTS) { await page.evaluate(() => document.getElementById('sigT').scrollIntoView()); await page.screenshot({ path: process.env.SHOTS + '/sig-changed.png' }); }
+  await page.evaluate(() => closeModal('finRepModal'));
+  const lock = (id) => page.evaluate((i) => { openTxnModal(i); const d = (x) => document.getElementById(x).disabled;
+    return { type: d('txnType'), amt: d('txnAmt'), date: d('txnDate'), note: document.getElementById('txnAuto').style.display !== 'none', del: document.getElementById('txnDelBtn').style.display !== 'none',
+      cats: [...document.querySelectorAll('#dlFinCats option')].map((o) => o.value).filter((v) => /青年主日捐|奉献$/.test(v)) }; }, id);
+  const lk = [await lock('FIN-0002'), await lock('FIN-0003'), await lock('FIN-0001')];
+  const flat = lk.map((x) => [x.type, x.amt, x.date, x.note, x.del].map(Number).join('')).join('|');
+  if (flat !== '11010|00001|11111') fail('自动产生的交易锁得不对：' + flat);
+  if (lk[0].cats.join() !== '青年主日捐（年会）,青年主日捐（教区）,奉献') fail('项目清单没有分开同名的预算：' + lk[0].cats.join());
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/txn-off.png' });
+  override.update_offering = () => ({ success: true, message: '奉献已修改，财政记录也一起更新了。' });
+  await page.click('#txnAuto button'); await wait(200);
+  const of = await page.evaluate(() => ['offTitle', 'offBtn'].map((i) => document.getElementById(i).innerText).concat(['offDate', 'offEvent', 'offAttendance', 'offAmt', 'offCounter', 'offRemark'].map((i) => document.getElementById(i).value)).join('|'));
+  if (of !== '修改奉献|保存修改|2026-03-02|以前的聚会名|30|120|李四|备') fail('修改奉献的表单不对：' + of);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/off-edit.png' });
+  await page.fill('#offAmt', '88.8'); await page.click('#offBtn'); await wait(500);
+  const uo = sent.find((x) => x.fn === 'update_offering');
+  if (!uo || uo.body.p_id !== 'OFF-0001' || uo.body.p_data.amount !== '88.8' || uo.body.p_data.eventName !== '以前的聚会名') fail('修改奉献送出的资料不对：' + JSON.stringify(uo));
+  await page.evaluate(() => openOfferingModal());
+  if ((await page.evaluate(() => [document.getElementById('offTitle').innerText, document.getElementById('offAmt').value, offEditId].join('|'))) !== '新增本周奉献||') fail('改完奉献后，新增奉献的表单不是空的');
+  await page.evaluate(() => closeModal('offeringModal'));
+
+  // 总览：提早交接后（当届 = 明年）不再问再下一届；当届 = 今年、十月以后才问
+  const ask = await page.evaluate(() => {
+    const keep = { ty: currentUser.termYear, terms: currentUser.terms, D: window.Date }, out = [];
+    const at = (iso, ty) => {
+      window.Date = class extends keep.D { constructor(...a) { if (a.length) super(...a); else super(iso); } static now() { return new keep.D(iso).getTime(); } };
+      currentUser.termYear = ty; currentUser.terms = [{ year: ty, status: '在任' }]; renderDashboardPanels();
+      out.push(/下一届（(\d+) 届）/.test(document.getElementById('sectionDashboard').textContent) ? 1 : 0);
+    };
+    at('2026-12-23T04:00:00Z', 2027); at('2027-03-01T04:00:00Z', 2027); at('2027-10-05T04:00:00Z', 2027);
+    window.Date = keep.D; currentUser.termYear = keep.ty; currentUser.terms = keep.terms; renderDashboardPanels();
+    return out.join('');
+  });
+  if (ask !== '001') fail('总览问下一届的时间不对：' + ask);
+  ['get_finance_data', 'get_finance_report_preview', 'get_finance_signatures'].forEach((k) => delete override[k]);
+  // 上面故意让上传和提交失败，浏览器会记 4xx：只拿掉这几条
+  for (let i = errors.length - 1; i >= 0; i--) if (/status of (413|400)/.test(errors[i])) errors.splice(i, 1);
+
+  // 登出：通知伺服器，这个分页里不留任何登入凭证和资料
   await page.evaluate(() => logout());
   await page.waitForSelector('#loginPage', { state: 'visible' });
+  await wait(500);
+  const rest = (await authKeys('sessionStorage')).concat(await authKeys('localStorage'));
+  if (rest.length || !rpcCalls.includes('auth-logout')) fail('登出后还留着资料，或没有通知伺服器：' + rest.join());
 
   // 公开首页
   await page.goto(SITE + 'index.html');

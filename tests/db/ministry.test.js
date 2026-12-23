@@ -203,6 +203,43 @@ test('财政报告签名流程：财政签 → 通知查账；查账签（财政
   await assert.rejects(rpc(U.faith, 'select public.get_finance_report_for_meeting($1, 3)', [cy]), /只有文书或管理员/);
 });
 
+test('签名后数字改了：旧签名不再放进报告、标明有改动；重新签会再通知；没关系的月份不受影响', async () => {
+  await tx(U.fin, async (c) => {
+    const txn = (d) => c.query('select public.save_finance_txn($1) r', [{ type: '支出', amount: '30', account: '现金', category: '文具', ...d }]).then((x) => x.rows[0].r.id);
+    const stale = async () => (await c.query('select public.get_finance_data($1) r', [cy])).rows[0].r.staleSigs.map((x) => x.month);
+    const sigs = async (m) => (await c.query('select public.get_finance_signatures($1, $2) r', [cy, m])).rows[0].r;
+    await sign(c, 'treasurer', PNG); await sign(c, 'treasurer', PNG, 1);
+    await as(c, 'aud'); await sign(c, 'auditor', PNG);
+    assert.deepStrictEqual(await stale(), []);
+    const id = await txn({ date: `${cy}-03-20` });
+    let r = await sigs(3);
+    assert.deepStrictEqual([r.sigs, r.meta.treasurer.changed, r.meta.auditor.changed], [{}, true, true]);
+    assert.strictEqual((await sigs(1)).meta.treasurer.changed, false, '一月的报告没有受影响');
+    assert.deepStrictEqual(await stale(), [3]);
+    await as(c, 'sec');
+    let m = (await c.query('select public.get_finance_report_for_meeting($1, 3) r', [cy])).rows[0].r;
+    assert.deepStrictEqual([m.sigs, m.sigChanged], [{}, true]);
+    await as(c, 'fin');
+    await sign(c, 'treasurer', PNG);   // 同一张签名图，但是数字改过：算新的签名
+    assert.strictEqual((await outbox(c, `${cy} 年一月至三月财政报告：财政已签名，请查账签名`)).length, 2);
+    r = await sigs(3);
+    assert.deepStrictEqual([Object.keys(r.sigs), r.meta.treasurer.changed, r.meta.auditor.changed], [['treasurer'], false, true]);
+    await as(c, 'aud'); await sign(c, 'auditor', PNG);
+    assert.deepStrictEqual(await stale(), []);
+    await as(c, 'sec');
+    m = (await c.query('select public.get_finance_report_for_meeting($1, 3) r', [cy])).rows[0].r;
+    assert.deepStrictEqual([Object.keys(m.sigs).sort(), m.sigChanged], [['auditor', 'treasurer'], false]);
+    // 改回原本的数字：报告跟签名时又一样，不算有改动
+    await as(c, 'fin');
+    const tmp = await txn({ date: `${cy}-02-01` });
+    assert.deepStrictEqual(await stale(), [3]);
+    await c.query('select public.void_finance_txn($1)', [tmp]);
+    assert.deepStrictEqual(await stale(), []);
+    await c.query('select public.void_finance_txn($1)', [id]);
+    assert.deepStrictEqual(await stale(), [3]);
+  });
+});
+
 test('预算案（month 0）也保存签名，议案附预算案时带进去', async () => {
   await tx(U.fin, async (c) => {
     await sign(c, 'treasurer', PNG, 0);

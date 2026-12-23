@@ -6,9 +6,14 @@
   // 测试版（/dev/）和正式版在同一个网址底下，浏览器储存是共用的：登入资料要按专案分开存，
   // 不然测试版的登入凭证会被带去正式版，正式版就会拒绝（No suitable key or wrong key type）。
   var ref = (String(cfg.supabaseUrl || '').match(/^https?:\/\/([^.]+)\./) || [])[1] || 'local';
-  try { localStorage.removeItem('pmcyouth-auth'); } catch (e) {}   // 旧版共用的位置，清掉
+  var AUTH_KEY = 'pmcyouth-auth-' + ref;
+  // 登入凭证只放在这个分页（sessionStorage）：关掉分页就没有，不会留在共用的手机 / 电脑里
+  var tabStore;
+  try { tabStore = window.sessionStorage; tabStore.getItem(AUTH_KEY); } catch (e) { tabStore = undefined; }
+  // 以前放在 localStorage 的登入凭证和后台资料快取，清掉
+  try { Object.keys(localStorage).forEach(function (k) { if (/^(pmcyouth-auth|pmcy_admin_cache_)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
   var sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'pmcyouth-auth-' + ref }
+    auth: { persistSession: !!tabStore, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_KEY, storage: tabStore }
   });
   window.PMC_SB = sb;
 
@@ -57,6 +62,11 @@
       return { success: false, message: '上传失败：' + friendly(up.error.message) };
     }
     return { success: true, path: path };
+  }
+  function offeringData(d) {
+    d = d || {};
+    return { date: d.date || '', eventName: d.eventName || '', amount: d.amount == null ? '' : String(d.amount),
+      attendance: d.attendance == null ? '' : String(d.attendance), counter: d.counter || '', remark: d.remark || '' };
   }
   /** 不公开的档案（会议记录、收据）换成 1 小时有效的链接；旧资料的外部链接保持不变 */
   async function signLinks(rows, bucket, pathKey, linkKey) {
@@ -118,7 +128,11 @@
       }
     }),
 
-    adminLogout: async function () { await sb.auth.signOut(); return { success: true }; },
+    adminLogout: async function () {
+      var r = await sb.auth.signOut().catch(function (e) { return { error: e }; });
+      if (r.error) { try { tabStore.removeItem(AUTH_KEY); } catch (e) {} }   // 没有网络也要清掉这个分页的登入凭证
+      return { success: true };
+    },
 
     getAdminSession: safe(async function () {
       var cur = await sb.auth.getSession();
@@ -232,16 +246,14 @@
       d = d || {};
       var path = d.receiptPath || receiptPathFromUrl(d.receiptUrl);
       return rpc('submit_claim', { p_data: { date: d.date || '', eventId: d.eventId || '', description: d.description || '', category: d.category || '',
-        group: d.group || '', amount: d.amount == null ? '' : String(d.amount), receiptPath: path } });
+        group: d.group || '', amount: d.amount == null ? '' : String(d.amount), receiptPath: path, confirmDuplicate: d.confirmDuplicate === true } });
     }),
     reviewClaim: safe(async function (_t, id, decision, remark) { return rpc('review_claim', { p_id: id, p_decision: decision || '', p_remark: remark || '' }); }),
     markClaimPaid: safe(async function (_t, id, method, remark) { return rpc('mark_claim_paid', { p_id: id, p_method: method || '', p_remark: remark || '' }); }),
+    unapproveClaim: safe(async function (_t, id, reason) { return rpc('unapprove_claim', { p_id: id, p_reason: reason || '' }); }),
     confirmClaimReceived: safe(async function (_t, id) { return rpc('confirm_claim_received', { p_id: id }); }),
-    submitOffering: safe(async function (_t, d) {
-      d = d || {};
-      return rpc('submit_offering', { p_data: { date: d.date || '', eventName: d.eventName || '', amount: d.amount == null ? '' : String(d.amount),
-        attendance: d.attendance == null ? '' : String(d.attendance), counter: d.counter || '', remark: d.remark || '' } });
-    }),
+    submitOffering: safe(async function (_t, d) { return rpc('submit_offering', { p_data: offeringData(d) }); }),
+    updateOffering: safe(async function (_t, id, d) { return rpc('update_offering', { p_id: id, p_data: offeringData(d) }); }),
 
     getLatestOffering: safe(async function () { return rpc('get_latest_offering'); }),
 
@@ -296,13 +308,13 @@
       var fin = null;
       if (options.financeMonth === 'budget') {   // 附预算案：用全年的预算数字 + 预算案保存的签名
         var fb = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: 0 });
-        fin = { report: fb.report, sigs: fb.sigs || {}, month: 0, budget: true };
+        fin = { report: fb.report, sigs: fb.sigs || {}, month: 0, budget: true, sigChanged: !!fb.sigChanged };
       } else if (options.financeMonth) {
         var f = await rpc('get_finance_report_for_meeting', { p_year: Number(year), p_month: Number(options.financeMonth) });
-        fin = { report: f.report, sigs: f.sigs || {}, month: Number(options.financeMonth) };
+        fin = { report: f.report, sigs: f.sigs || {}, month: Number(options.financeMonth), sigChanged: !!f.sigChanged };
       }
       var out = await window.PMC_REPORTS.buildMeetingReport(data, version, cover, fin);
-      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT, kind: version, year: Number(year), meetingNo: Number(no), ms: Date.now() - t0 };
+      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT, sigChanged: !!(fin && fin.sigChanged), kind: version, year: Number(year), meetingNo: Number(no), ms: Date.now() - t0 };
     }),
     getFinanceReportPreview: safe(async function (_t, year, month) { return rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) }); }),
     getFinanceSignatures: safe(async function (_t, year, month) { return rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) }); }),
@@ -317,15 +329,16 @@
         try { await rpc('sign_finance_report', { p_year: Number(year), p_month: Number(month), p_key: k, p_data_url: sigs[k] || '' }); }
         catch (e) { if (!/只能查看/.test(e.message)) throw e; }   // 卸任的人只能看，不保存签名
       }
-      var saved = (await rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) })).sigs || {};
+      var sg = await rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) });
+      var saved = sg.sigs || {}, sigChanged = Object.keys(sg.meta || {}).some(function (k) { return sg.meta[k].changed; });
       if (Number(month) === 0) {   // 预算案：只用全年报告里的预算数字
         var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
         var b = await window.PMC_REPORTS.buildFinanceBudget(full, saved);
-        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT_FIN, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
+        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT_FIN, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
       }
       var rep = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) })).report;
       var out = await window.PMC_REPORTS.buildFinanceReport(rep, saved);
-      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT_FIN, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
+      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT_FIN, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
     }),
     saveGeneratedToDrive: safe(async function (_t, p) {
       p = p || {};
