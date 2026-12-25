@@ -56,7 +56,9 @@
       var y = 0, used = false;
       for (var i = 0; i < units.length; i++) {
         var u = units[i];
-        var cv = await window.html2canvas(u.el, { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: pxW, useCORS: true });
+        var box = u.el.getBoundingClientRect();   // iPhone 的 canvas 最多约 1600 万像素，太长的区块降低一点清晰度
+        var sc = Math.min(2, Math.sqrt(16000000 / Math.max(1, box.width * box.height)));
+        var cv = await window.html2canvas(u.el, { scale: sc, backgroundColor: '#ffffff', logging: false, windowWidth: pxW, useCORS: true });
         if (!cv.width || !cv.height) continue;
         var k = cw / cv.width, h = cv.height * k;
         if (u.fit && h > chh) { k = chh / cv.height; h = chh; }

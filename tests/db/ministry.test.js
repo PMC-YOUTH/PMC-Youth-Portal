@@ -270,6 +270,27 @@ test('报告存档：财政报告要财政；会议报告要文书；会议状�
     const docs = (await c.query('select public.list_meeting_docs() r')).rows[0].r.meetings;
     const d = docs.find((x) => x['会议名称'] === '第二次会议议案');
     assert.deepStrictEqual([d['档案类型'], d['Word路径'], d['保存人']], ['会议议案', path, '文书丙（文书）']);
+    assert.strictEqual(d['档案路径'], '', '没有 PDF 时，不能把 Word 当成 PDF');
+  });
+});
+
+test('报告存档：PDF 和 Word 分开存；PDF 路径要真的是 .pdf；会议卡片拿得到档名', async () => {
+  const path = `${cy}/1700000001-abc.docx`, pdfPath = `${cy}/1700000002-abc.pdf`;
+  const save = 'select public.save_generated_report($1)';
+  await assert.rejects(rpc(null, save, [{ kind: 'report', title: 'x', path, pdfPath }]));
+  await assert.rejects(rpc(U.faith, save, [{ kind: 'report', title: 'x', path, pdfPath }]), /只有文书或管理员/);
+  await tx(U.sec, async (c) => {
+    await fails(c, save, [{ kind: 'report', title: 'x', path, pdfPath: path }], /PDF 档案不正确/);
+    await fails(c, save, [{ kind: 'report', title: 'x', path, pdfPath: '../a.pdf' }], /PDF 档案不正确/);
+    await c.query(save, [{ kind: 'motion', year: String(cy), meetingNo: '2', title: '第二次会议议案', path, pdfPath }]);
+    const d = (await c.query('select public.list_meeting_docs() r')).rows[0].r.meetings.find((x) => x['Word路径'] === path);
+    assert.strictEqual(d['档案路径'], pdfPath);
+    const m = (await c.query('select public.get_meeting_center_data($1) r', [cy])).rows[0].r.meetings.find((x) => Number(x['会议次数']) === 2);
+    assert.deepStrictEqual([m['报告Doc路径'], m['报告PDF路径'], m['报告名称']], [path, pdfPath, '第二次会议议案']);
+    // 之后只存 Word：旧的 PDF 不能留在卡片上
+    await c.query(save, [{ kind: 'motion', year: String(cy), meetingNo: '2', title: '第二次会议议案', path: `${cy}/1700000003-abc.docx` }]);
+    const m2 = (await c.query('select public.get_meeting_center_data($1) r', [cy])).rows[0].r.meetings.find((x) => Number(x['会议次数']) === 2);
+    assert.strictEqual(m2['报告PDF路径'], '');
   });
 });
 

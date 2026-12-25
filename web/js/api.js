@@ -68,24 +68,27 @@
     return { date: d.date || '', eventName: d.eventName || '', amount: d.amount == null ? '' : String(d.amount),
       attendance: d.attendance == null ? '' : String(d.attendance), counter: d.counter || '', remark: d.remark || '' };
   }
-  /** 不公开的档案（会议记录、收据）换成 1 小时有效的链接；旧资料的外部链接保持不变 */
-  async function signLinks(rows, bucket, pathKey, linkKey) {
+  /** 不公开的档案（会议记录、收据）换成 1 小时有效的链接；旧资料的外部链接保持不变。
+   *  有给 nameKey：多放一个「…下载」链接，存下来的档名就是标题，不是储存空间里的乱码 */
+  async function signLinks(rows, bucket, pathKey, linkKey, nameKey) {
     var paths = rows.filter(function (r) { return r[pathKey] && !r[linkKey]; }).map(function (r) { return r[pathKey]; });
     if (!paths.length) return rows;
     var res = await sb.storage.from(bucket).createSignedUrls(paths, 3600);
     var map = {};
     (res.data || []).forEach(function (x) { if (x && x.signedUrl) map[x.path] = x.signedUrl; });
     return rows.map(function (r) {
-      if (!r[linkKey] && map[r[pathKey]]) r[linkKey] = map[r[pathKey]];
+      if (!r[linkKey] && map[r[pathKey]]) {
+        r[linkKey] = map[r[pathKey]];
+        if (nameKey) r[linkKey.replace('链接', '下载')] = r[linkKey] + '&download=' + encodeURIComponent(cleanName(r[nameKey] || '档案') + (r[pathKey].match(/\.[A-Za-z0-9]+$/) || [''])[0]);
+      }
       return r;
     });
   }
   async function withSignedLinks(rows) {
-    rows = await signLinks(rows, 'meeting-docs', '档案路径', '档案链接');
-    return signLinks(rows, 'meeting-docs', 'Word路径', 'Word链接');
+    rows = await signLinks(rows, 'meeting-docs', '档案路径', '档案链接', '会议名称');
+    return signLinks(rows, 'meeting-docs', 'Word路径', 'Word链接', '会议名称');
   }
-  var PDF_HINT_FIN = '要 PDF 的话，请按上面的「打印 / 存成 PDF」，再选「存成 PDF」。';
-  var PDF_HINT = '这个版本不会自动产生 PDF。要 PDF 的话，请在预览画面按「列印」，再选「存成 PDF」。';
+  function cleanName(t) { return String(t || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim(); }
   async function reportSource(year, no) {
     var src = await rpc('get_ministry_report_source', { p_year: Number(year), p_meeting_no: Number(no) });
     return window.PMC_REPORTS.buildReportData(src);
@@ -289,7 +292,8 @@
     /* ---------- 会议报告中心、议案、报告生成 ---------- */
     getMeetingCenterData: safe(async function (_t, year) {
       var r = await rpc('get_meeting_center_data', { p_year: Number(year) || 0 });
-      r.meetings = await signLinks(r.meetings || [], 'meeting-docs', '报告Doc路径', '报告Doc链接');
+      r.meetings = await signLinks(r.meetings || [], 'meeting-docs', '报告Doc路径', '报告Doc链接', '报告名称');
+      r.meetings = await signLinks(r.meetings, 'meeting-docs', '报告PDF路径', '报告PDF链接', '报告名称');
       return r;
     }),
     getMinistryReportData: safe(async function (_t, year, no) { return reportSource(year, no); }),
@@ -314,7 +318,7 @@
         fin = { report: f.report, sigs: f.sigs || {}, month: Number(options.financeMonth), sigChanged: !!f.sigChanged };
       }
       var out = await window.PMC_REPORTS.buildMeetingReport(data, version, cover, fin);
-      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT, sigChanged: !!(fin && fin.sigChanged), kind: version, year: Number(year), meetingNo: Number(no), ms: Date.now() - t0 };
+      return { success: true, title: out.title, docx: out.docx, view: { data: data, cover: cover, fin: fin }, sigChanged: !!(fin && fin.sigChanged), kind: version, year: Number(year), meetingNo: Number(no), ms: Date.now() - t0 };
     }),
     getFinanceReportPreview: safe(async function (_t, year, month) { return rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) }); }),
     getFinanceSignatures: safe(async function (_t, year, month) { return rpc('get_finance_signatures', { p_year: Number(year), p_month: Number(month) }); }),
@@ -334,20 +338,24 @@
       if (Number(month) === 0) {   // 预算案：只用全年报告里的预算数字
         var full = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: 12 })).report;
         var b = await window.PMC_REPORTS.buildFinanceBudget(full, saved);
-        return { success: true, title: b.title, docx: b.docx, pdfError: PDF_HINT_FIN, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
+        return { success: true, title: b.title, docx: b.docx, view: { report: full, budget: true, sigs: saved }, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: 0, ms: Date.now() - t0 };
       }
       var rep = (await rpc('get_finance_report_preview', { p_year: Number(year), p_month: Number(month) })).report;
       var out = await window.PMC_REPORTS.buildFinanceReport(rep, saved);
-      return { success: true, title: out.title, docx: out.docx, pdfError: PDF_HINT_FIN, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
+      return { success: true, title: out.title, docx: out.docx, view: { report: rep, sigs: saved }, sigChanged: sigChanged, kind: 'finance', year: Number(year), month: Number(month), ms: Date.now() - t0 };
     }),
     saveGeneratedToDrive: safe(async function (_t, p) {
       p = p || {};
       if (!p.docx) return { success: false, message: '没有档案可以保存，请先生成。' };
-      var title = String(p.title || '报告').replace(/[\\/:*?"<>|]/g, '');
+      var title = cleanName(p.title || '报告'), pdf = null;
+      if (p.pdf) {
+        pdf = await uploadFile('meeting-docs', title + '.pdf', 'application/pdf', p.pdf);
+        if (!pdf.success) return pdf;
+      }
       var up = await uploadFile('meeting-docs', title + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', p.docx);
       if (!up.success) return up;
       return rpc('save_generated_report', { p_data: { kind: p.kind || '', year: String(p.year || ''), meetingNo: String(p.meetingNo || ''),
-        month: String(p.month || ''), title: title, path: up.path } });
+        month: String(p.month || ''), title: title, path: up.path, pdfPath: pdf ? pdf.path : '' } });
     }),
     exportRosterPdf: async function () {
       if (typeof window.printRosterPreview === 'function') { window.printRosterPreview(); return { success: false, message: '已打开列印画面：请在列印选项选「存成 PDF」。' }; }

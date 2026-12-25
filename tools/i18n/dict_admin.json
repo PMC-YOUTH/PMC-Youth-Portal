@@ -814,7 +814,6 @@
 "确定没问题，按": "When you're sure, press",
 "「✓ 没问题，存进 Drive」": "\"✓ Looks good, save to Drive\"",
 "。存了之后，所有职员（包括以后的新职员）都能在「议案与记录档案」看到。": ". Once saved, all staff (including future staff) can see it in \"Minutes & archive\".",
-"PDF 的中文字体是 Google 的替代字体；Word 档是楷体。要最漂亮的版本，就下载 Word，在电脑打开再转 PDF。": "The PDF uses Google's substitute Chinese font; the Word file uses KaiTi. For the best-looking version, download the Word file, open it on a computer and convert to PDF.",
 "以前的议案在哪里？": "Where are past minutes?",
 "「会议报告」页下面的「议案与记录档案」。可以搜索、只看议案。以前手上的旧档案也可以按「＋ 上传档案」放进来。": "\"Minutes & archive\" at the bottom of the \"Meeting reports\" page. You can search or show minutes only. Older files can be added with \"＋ Upload file\".",
 "财政、查账": "Treasurer, auditor",
@@ -1372,7 +1371,6 @@
 "收据路径不正确，请重新上传。": "Invalid receipt path, please upload again.",
 "刚刚已经记录过一笔一样的奉献（同日期、同聚会、同金额），请检查是不是按了两次。": "An identical offering (same date, meeting and amount) was just recorded. Please check whether you tapped twice.",
 "收据：已上传（请到后台查看）": "Receipt: uploaded (view it in the admin page)",
-"这个版本不会自动产生 PDF。要 PDF 的话，请在预览画面按「列印」，再选「存成 PDF」。": "PDFs aren't generated automatically in this version. For a PDF, tap \"Print\" on the preview and choose \"Save as PDF\".",
 "已打开列印画面：请在列印选项选「存成 PDF」。": "The print dialog is open: choose \"Save as PDF\".",
 "请用「列印」按钮，再选「存成 PDF」。": "Use the \"Print\" button, then choose \"Save as PDF\".",
 "已存档，所有职员都可以在「议案与记录档案」看到。": "Saved. All committee members can see it under \"Minutes & records\".",
@@ -1442,7 +1440,6 @@
 "生成 Word": "Generate Word",
 "打印 / 存成 PDF": "Print / Save as PDF",
 "报告还在载入，请稍等再按。": "The report is still loading. Please wait and try again.",
-"要 PDF 的话，请按上面的「打印 / 存成 PDF」，再选「存成 PDF」。": "For a PDF, tap \"Print / Save as PDF\" above, then choose \"Save as PDF\".",
 "按「财政报告」→ 检查 → 财政签「财政签名」、按「保存签名」（系统会通知查账）→ 查账签「查账签名」、按「保存签名」（系统会通知文书）。": "Tap \"Finance report\" → check it → the treasurer signs \"Treasurer signature\" and taps \"Save signature\" (the auditor is notified) → the auditor signs \"Auditor signature\" and taps \"Save signature\" (the secretary is notified).",
 "要 Word 按「生成 Word」；要 PDF 按「打印 / 存成 PDF」，再选「存成 PDF」（手机在分享 / 打印选项里）。": "For Word, tap \"Generate Word\"; for PDF, tap \"Print / Save as PDF\" and choose \"Save as PDF\" (on a phone it's in the share / print options).",
 "过目没问题再按「存进 Drive」。保存的签名议案里的财政报告也会自动用。": "When it looks right, tap \"Save to Drive\". Saved signatures are also used automatically in the finance report inside meeting motions.",
@@ -1514,5 +1511,9 @@
 "九月": "September",
 "十月": "October",
 "十一月": "November",
-"十二月": "December"
+"十二月": "December",
+"已存档 Word": "Archived Word",
+"下载": "Download",
+"还没存档。先下载 Word 过目；这次存档只会有 Word，没有 PDF。": "Not archived yet. Download the Word file to review; this archive will only have Word, no PDF.",
+"PDF 跟 Word 的内容和签名一样，但 PDF 是图片，不能选字；Word 档是楷体，要修改或要最漂亮的版本就用 Word。": "The PDF has the same content and signatures as the Word file, but it is an image, so text can't be selected. The Word file uses KaiTi; use Word to edit or for the best-looking version."
 }

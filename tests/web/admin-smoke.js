@@ -48,6 +48,7 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   const errors = [];
   const rpcCalls = [];
   let uploadFails = false;
+  const docUploads = [];
   const override = {};   // 个别测试要的假回应：函数名 → (送出的资料) => 回应（{ error } = 资料库拒绝）
   const sent = [];       // override 收到的资料
   const externals = [];   // 网页不应该再向外部（CDN）载入任何东西
@@ -73,6 +74,11 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       rpcCalls.push('upload-receipt');
       return uploadFails ? route.fulfill({ status: 413, json: { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' } })
         : route.fulfill({ json: { Key: 'receipts/x', Id: 'x' } });
+    }
+    if (url.startsWith(SUPA + '/storage/v1/object/meeting-docs/')) {
+      const body = route.request().postDataBuffer() || Buffer.alloc(0);
+      docUploads.push({ path: url.split('/meeting-docs/')[1], pdf: body.includes('%PDF-'), zip: body.includes('PK\x03\x04'), size: body.length });
+      return route.fulfill({ json: { Key: 'meeting-docs/x', Id: 'x' } });
     }
     if (url.startsWith(SUPA + '/rest/v1/rpc/')) {
       const fn = url.split('/rpc/')[1].split('?')[0];
@@ -374,6 +380,57 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   if (rsw.pages !== 2 || !rsw.ok || rsw.btn !== '下载 Word') fail('轮值表导出 Word 不对：' + JSON.stringify(rsw));
   const rp = await pdfOf('printRosterPreview');
   if (rp.head !== '%PDF-' || rp.pages !== 2) fail('手机轮值表 PDF 不对：' + JSON.stringify({ ...rp, b64: undefined }));
+
+  // ---------- 存档：PDF 是真的 PDF、Word 是真的 Word，档名是标题 ----------
+  {
+  const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const finRep = { year: 2027, month: 12, title: '2027年播恩堂青年团契财政报告', income: [{ label: '奉献', budget: 5000, actual: 1 }], expense: [{ label: '信仰组', budget: 410, actual: 2 }],
+    balances: { '奉献在手': 1, '现金在手': 2, '银行存款': 3 }, incomeBudget: 5000, incomeTotal: 1, expenseBudget: 410, expenseTotal: 2, others: [], treasurer: '张三', auditor: '李四' };
+  override.get_finance_report_preview = () => ({ success: true, report: finRep });
+  override.get_finance_signatures = () => ({ success: true, sigs: { treasurer: PNG1 }, meta: {}, canSign: {} });
+  override.get_finance_report_for_meeting = () => ({ success: true, report: finRep, sigs: { treasurer: PNG1, auditor: PNG1 } });
+  override.save_generated_report = () => ({ success: true, message: 'ok' });
+  override.get_ministry_report_source = () => ({ success: true, year: 2026, meetingNo: 2, meetingType: '第一次进度会议', groups: ['行政组', '信仰组'], categories: ['聚会'], groupStaff: {},
+    ministries: [{ '事工编号': 'MIN-0001', '组别': '信仰组', '类别': '聚会', '序号': '2.1', '事工名称': '祷告会', '目的': '一起**祷告**\n    a) 分组\n| 日期 | 人数\n| 1/1 | 20' }], updates: [], stats: [] });
+  const made = await page.evaluate(async () => {
+    const run = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no)[f](...a));
+    const out = {}, el = document.createElement('div'); document.body.appendChild(el);
+    const one = async (slot, res) => {
+      if (!res.success) throw new Error(res.message);
+      const spec = genPdfSpec(res); await genAddPdf(res);
+      const t = atob(res.pdf || ''); showGenResult(el, res, slot);
+      out[slot] = { err: res.pdfError, head: t.slice(0, 5), pages: (t.match(/\/Type \/Page\b/g) || []).length, size: t.length, body: spec.body, pdf: res.pdf, title: res.title, view: 'view' in res,
+        links: [...el.querySelectorAll('a')].map((a) => a.textContent + '|' + a.download) };
+    };
+    await one('finance', await run('generateFinanceReport', token, 2027, 0, null, {}));
+    await one('meeting', await run('generateMinistryMeetingReport', token, 2026, 2, { version: 'motion', financeMonth: 'budget' }));
+    el.remove(); return out;
+  });
+  if (process.env.PDF_OUT) for (const k of ['finance', 'meeting']) require('fs').writeFileSync(process.env.PDF_OUT + '/gen-' + k + '.pdf', Buffer.from(made[k].pdf, 'base64'));
+  const gf = made.finance, gm = made.meeting;
+  if (gf.err || gf.head !== '%PDF-' || gf.pages !== 1 || gf.view || (gf.body.match(/<img/g) || []).length !== 1 || !/预算案/.test(gf.title) ||
+      !gf.links.includes('下载 PDF|' + gf.title + '.pdf') || !gf.links.includes('下载 Word（楷体）|' + gf.title + '.docx')) fail('财政报告生成 PDF 不对：' + JSON.stringify({ ...gf, pdf: undefined }));
+  if (gm.err || gm.head !== '%PDF-' || gm.pages !== 4 || (gm.body.match(/<img/g) || []).length !== 2 || !/会议议程/.test(gm.body) || !/3\. 财政预算案 – 张三/.test(gm.body) ||
+      !/<b>祷告<\/b>/.test(gm.body) || /\*\*/.test(gm.body) || !/class="rp-sub"/.test(gm.body) || !/class="rp-li"/.test(gm.body)) fail('议案生成 PDF 不对：' + JSON.stringify({ ...gm, pdf: undefined }));
+  // 存档：PDF 和 Word 各传一个，路径分开
+  await page.evaluate(() => { window.__confirm = window.confirm; window.confirm = () => true; saveGenToDrive('finance', document.createElement('button')); });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { window.confirm = window.__confirm; });
+  const sv = (sent.filter((x) => x.fn === 'save_generated_report').at(-1) || { body: { p_data: {} } }).body.p_data;
+  if (docUploads.length !== 2 || !docUploads[0].pdf || !/\.pdf$/.test(docUploads[0].path) || !docUploads[1].zip || !/\.docx$/.test(docUploads[1].path) ||
+      sv.pdfPath !== docUploads[0].path || sv.path !== docUploads[1].path || sv.kind !== 'finance') fail('存档没有分开存 PDF 和 Word：' + JSON.stringify([docUploads, sv]));
+  // 档案清单：按真正的格式出按钮，下载的档名是标题
+  override.list_meeting_docs = () => ({ success: true, meetings: [
+    { '会议名称': '甲：预算案', '会议日期': '2026-12-20T00:00:00', '档案类型': '财政报告', '档案路径': '', '档案链接': '', 'Word路径': '2026/1-a.docx', 'Word链接': '' },
+    { '会议名称': '乙议案', '会议日期': '2026-12-19T00:00:00', '档案类型': '会议议案', '档案路径': '2026/2-b.pdf', '档案链接': '', 'Word路径': '2026/2-b.docx', 'Word链接': '' },
+    { '会议名称': '丙', '会议日期': '2026-12-18T00:00:00', '档案类型': '会议记录', '档案路径': '2026/3-c.docx', '档案链接': '', 'Word路径': '', 'Word链接': '' },
+    { '会议名称': '丁', '会议日期': '2026-12-17T00:00:00', '档案类型': '会议记录', '档案路径': '', '档案链接': 'https://example.com/old', 'Word路径': '', 'Word链接': '' }] });
+  await page.evaluate(() => loadData()); await page.waitForTimeout(800);
+  const rows = await page.evaluate(() => { renderMeetings(); return [...document.querySelectorAll('#meetingList .file-row')].map((r) => [...r.querySelectorAll('a')].map((a) => a.textContent + '|' + (new URL(a.href).searchParams.get('download') || '-'))); });
+  if (JSON.stringify(rows) !== JSON.stringify([['下载 Word|甲：预算案.docx'], ['打开|-', '下载 PDF|乙议案.pdf', '下载 Word|乙议案.docx'], ['下载 Word|丙.docx'], ['打开|-']])) fail('档案按钮不对：' + JSON.stringify(rows));
+  if (process.env.SHOTS) { await page.evaluate(() => showSection('meetings')); await page.waitForTimeout(400); await page.locator('#meetingList').screenshot({ path: process.env.SHOTS + '/archive.png' }); }
+  ['get_finance_report_preview', 'get_finance_signatures', 'get_finance_report_for_meeting', 'save_generated_report', 'get_ministry_report_source', 'list_meeting_docs'].forEach((k) => delete override[k]);
+  }
 
   // ---------- 2026-12-23 修正 ----------
   const dialogs = []; let answer = true;

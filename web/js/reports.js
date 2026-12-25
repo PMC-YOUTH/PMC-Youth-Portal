@@ -175,6 +175,33 @@ function rptCellBlocks_(text, width) {
   if (!xml || lastTable) xml += rptPara_('');
   return xml;
 }
+/** 跟 rptCellBlocks_ 同一套小标记（粗体、缩进、编号、| 表格），变成 HTML：预览、打印、PDF 用 */
+function rptCellHtml_(text) {
+  var esc = function(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var rich = function(t) { return String(t).split('**').map(function(p, i) { return p && i % 2 ? '<b>' + esc(p) + '</b>' : esc(p); }).join(''); };
+  if (text == null || text === '') return '';
+  var lines = String(text).replace(/\r/g, '').split('\n'), h = '', i = 0;
+  while (i < lines.length) {
+    var ln = lines[i];
+    if (/^\s*\|/.test(ln)) {
+      var rows = [], n = 0;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) {
+        var cells = lines[i].replace(/^\s*\|/, '').split('|').map(function(c) { return c.trim().replace(/\\n/g, '\n'); });
+        n = Math.max(n, cells.length); rows.push(cells); i++;
+      }
+      h += '<table class="rp-sub">' + rows.map(function(r) {
+        var x = ''; for (var c = 0; c < n; c++) x += '<td>' + rptCellHtml_(r[c] || '') + '</td>'; return '<tr>' + x + '</tr>'; }).join('') + '</table>';
+      continue;
+    }
+    var ind = ln.match(/^([ 　]*)/)[1], body = ln.slice(ind.length), lm = body.match(RPT_LIST_RE_);
+    var left = Math.floor(ind.replace(/　/g, '  ').length / 4) * 20;
+    if (lm && body.length > lm[0].length) {
+      h += '<div class="rp-li" style="margin-left:' + left + 'px"><span style="min-width:' + (lm[1].length >= 3 ? 28 : 20) + 'px">' + rich(lm[1]) + '</span><span>' + rich(body.slice(lm[0].length)) + '</span></div>';
+    } else h += '<div style="margin-left:' + left + 'px">' + (rich(body) || '&nbsp;') + '</div>';
+    i++;
+  }
+  return h;
+}
 function rptNestedTable_(rows, width) {
   var n = Math.max.apply(null, rows.map(function(r) { return r.length; }));
   var w = Math.floor((width - 40) / n);
@@ -588,5 +615,5 @@ function (year, no, meeting) {
   }
 
   window.PMC_REPORTS = { buildReportData: buildReportData, defaultCover: rptDefaultCoverFrom_, buildMeetingReport: buildMeetingReport,
-                         buildFinanceReport: buildFinanceReport, buildFinanceBudget: buildFinanceBudget, budgetView: fin_budgetView_, buildRoster: buildRoster, cn: rptCn_ };
+                         buildFinanceReport: buildFinanceReport, buildFinanceBudget: buildFinanceBudget, budgetView: fin_budgetView_, buildRoster: buildRoster, cn: rptCn_, cellHtml: rptCellHtml_ };
 })();
