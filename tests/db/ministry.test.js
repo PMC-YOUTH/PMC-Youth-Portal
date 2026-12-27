@@ -294,6 +294,54 @@ test('报告存档：PDF 和 Word 分开存；PDF 路径要真的是 .pdf；会�
   });
 });
 
+test('删除会议档案：财政报告和其他档案各有谁可以删；只隐藏不清掉；会议卡片跟着更新', async () => {
+  const DEL = 'select public.delete_meeting_doc($1) r', save = 'select public.save_generated_report($1) r';
+  const docs = async (c) => (await c.query('select public.list_meeting_docs() r')).rows[0].r.meetings;
+  const mk = (who, name, type, path) => db.client.query('insert into public.meeting_docs (meeting_date, name, doc_type, file_path, uploaded_by_id) values (current_date, $1, $2, $3, $4) returning id',
+    [name, type, path, who]).then((r) => r.rows[0].id);
+  const fin = await mk(U.fin, '删除测试预算案', '财政报告', `${cy}/1-f.pdf`), up = await mk(U.faith, '删除测试会议记录', '会议记录', `${cy}/2-u.pdf`);
+  // 匿名、卸任、没有权限的职员
+  await assert.rejects(rpc(null, DEL, [up]));
+  await assert.rejects(rpc(U.old, DEL, [up]), /只能查看/);
+  await assert.rejects(rpc(U.wit, DEL, [up]), /只有行政组或上传的人/);
+  await assert.rejects(rpc(U.faith, DEL, [fin]), /财政报告只有财政/);
+  await assert.rejects(rpc(U.sec, DEL, [fin]), /财政报告只有财政/);
+  await assert.rejects(rpc(U.chair, DEL, [fin]), /财政报告只有财政/);
+  await assert.rejects(rpc(U.sec, DEL, ['MTG-9999']), /找不到/);
+  // 清单上的「可删除」跟实际一样
+  const flag = async (who, id) => (await rpc(who, 'select public.list_meeting_docs()')).meetings.find((x) => x['记录编号'] === id)['可删除'];
+  assert.deepStrictEqual([await flag(U.faith, up), await flag(U.wit, up), await flag(U.sec, up), await flag(U.old, up)], [true, false, true, false]);
+  assert.deepStrictEqual([await flag(U.fin, fin), await flag(U.aud, fin), await flag(U.sys, fin), await flag(U.sec, fin), await flag(U.faith, fin)], [true, true, true, false, false]);
+  // 可以删的人
+  for (const [who, id] of [[U.faith, up], [U.sec, up], [U.chair, up], [U.fin, fin], [U.aud, fin], [U.sys, fin]]) {
+    await tx(who, async (c) => {
+      assert.strictEqual((await c.query(DEL, [id])).rows[0].r.success, true);
+      assert.ok(!(await docs(c)).some((x) => x['记录编号'] === id), '清单上不再出现');
+      await fails(c, DEL, [id], /已经删除了/);
+      const row = (await asOwner(c, 'select deleted_at is not null del, deleted_by, file_path from public.meeting_docs where id = $1', [id]))[0];
+      assert.ok(row.del && row.deleted_by && row.file_path, '资料要保留');
+      assert.strictEqual((await asOwner(c, `select count(*)::int n from public.audit_logs where action = '删除会议档案' and data_id = $1`, [id]))[0].n, 1);
+    });
+  }
+  // 真的走一次：自己上传 → 系统记住是谁 → 自己可以删
+  await tx(U.faith, async (c) => {
+    const id = (await c.query('select public.save_meeting_doc($1) r', [{ date: `${cy}-01-03`, name: '自己上传的', type: '会议记录', path: `${cy}/4-u.pdf` }])).rows[0].r.id;
+    assert.strictEqual((await docs(c)).find((x) => x['记录编号'] === id)['可删除'], true);
+    assert.strictEqual((await c.query(DEL, [id])).rows[0].r.success, true);
+  });
+  // 会议卡片：删最新的那份 → 回到之前存的；全部删掉 → 按钮拿掉，状态不再是「报告已生成」
+  await tx(U.sec, async (c) => {
+    const one = async (n) => { await c.query(save, [{ kind: 'report', year: String(cy), meetingNo: '3', title: '删除测试第三次会议报告', path: `${cy}/3-${n}.docx`, pdfPath: `${cy}/3-${n}.pdf` }]);
+      return (await docs(c)).find((x) => x['Word路径'] === `${cy}/3-${n}.docx`)['记录编号']; };
+    const card = async () => { const m = (await c.query('select public.get_meeting_center_data($1) r', [cy])).rows[0].r.meetings.find((x) => Number(x['会议次数']) === 3); return [m['报告Doc路径'], m['报告PDF路径'], m['状态']]; };
+    const a = await one('a'), b = await one('b');
+    await c.query(DEL, [b]);
+    assert.deepStrictEqual(await card(), [`${cy}/3-a.docx`, `${cy}/3-a.pdf`, '报告已生成']);
+    await c.query(DEL, [a]);
+    assert.deepStrictEqual(await card(), ['', '', '进行中']);
+  });
+});
+
 /* ---------- 交换节目：事工日期一起搬；轮值表看得到事工日期 ---------- */
 
 test('交换节目：两组相关的事工换日期、改关联节目', async () => {

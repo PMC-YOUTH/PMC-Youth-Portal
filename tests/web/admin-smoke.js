@@ -421,15 +421,31 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
       sv.pdfPath !== docUploads[0].path || sv.path !== docUploads[1].path || sv.kind !== 'finance') fail('存档没有分开存 PDF 和 Word：' + JSON.stringify([docUploads, sv]));
   // 档案清单：按真正的格式出按钮，下载的档名是标题
   override.list_meeting_docs = () => ({ success: true, meetings: [
-    { '会议名称': '甲：预算案', '会议日期': '2026-12-20T00:00:00', '档案类型': '财政报告', '档案路径': '', '档案链接': '', 'Word路径': '2026/1-a.docx', 'Word链接': '' },
+    { '记录编号': 'MTG-0009', '可删除': true, '会议名称': '甲：预算案', '会议日期': '2026-12-20T00:00:00', '档案类型': '财政报告', '档案路径': '', '档案链接': '', 'Word路径': '2026/1-a.docx', 'Word链接': '' },
     { '会议名称': '乙议案', '会议日期': '2026-12-19T00:00:00', '档案类型': '会议议案', '档案路径': '2026/2-b.pdf', '档案链接': '', 'Word路径': '2026/2-b.docx', 'Word链接': '' },
     { '会议名称': '丙', '会议日期': '2026-12-18T00:00:00', '档案类型': '会议记录', '档案路径': '2026/3-c.docx', '档案链接': '', 'Word路径': '', 'Word链接': '' },
     { '会议名称': '丁', '会议日期': '2026-12-17T00:00:00', '档案类型': '会议记录', '档案路径': '', '档案链接': 'https://example.com/old', 'Word路径': '', 'Word链接': '' }] });
   await page.evaluate(() => loadData()); await page.waitForTimeout(800);
   const rows = await page.evaluate(() => { renderMeetings(); return [...document.querySelectorAll('#meetingList .file-row')].map((r) => [...r.querySelectorAll('a')].map((a) => a.textContent + '|' + (new URL(a.href).searchParams.get('download') || '-'))); });
   if (JSON.stringify(rows) !== JSON.stringify([['下载 Word|甲：预算案.docx'], ['打开|-', '下载 PDF|乙议案.pdf', '下载 Word|乙议案.docx'], ['下载 Word|丙.docx'], ['打开|-']])) fail('档案按钮不对：' + JSON.stringify(rows));
-  if (process.env.SHOTS) { await page.evaluate(() => showSection('meetings')); await page.waitForTimeout(400); await page.locator('#meetingList').screenshot({ path: process.env.SHOTS + '/archive.png' }); }
-  ['get_finance_report_preview', 'get_finance_signatures', 'get_finance_report_for_meeting', 'save_generated_report', 'get_ministry_report_source', 'list_meeting_docs'].forEach((k) => delete override[k]);
+  // 删除：只有可以删的那份有按钮；先确认；删了从清单消失。手机宽度不能超出画面
+  await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((o) => o.classList.remove('show')); showSection('meetings'); });
+  const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(300);
+  const wide = await page.evaluate(() => [...document.querySelectorAll('#meetingList .file-row')].map((r) => Math.round(r.getBoundingClientRect().right)).filter((x) => x > 390 || x <= 0));
+  if (wide.length) fail('手机宽度：档案清单超出画面 ' + JSON.stringify(wide));
+  if (process.env.SHOTS) await page.locator('#meetingList').screenshot({ path: process.env.SHOTS + '/archive-phone.png' });
+  await page.setViewportSize(vp); await page.waitForTimeout(200);
+  if (process.env.SHOTS) await page.locator('#meetingList').screenshot({ path: process.env.SHOTS + '/archive.png' });
+  override.delete_meeting_doc = () => ({ success: true, message: '档案已删除。' });
+  const dels = () => sent.filter((x) => x.fn === 'delete_meeting_doc');
+  const ask = await page.evaluate(() => { const keep = window.confirm; let q = ''; window.confirm = (m) => { q = m; return false; }; const b = [...document.querySelectorAll('#meetingList .btn-danger')]; b[0].click(); window.confirm = keep; return { n: b.length, q }; });
+  if (ask.n !== 1 || !/甲：预算案/.test(ask.q) || dels().length) fail('删除档案没有先问：' + JSON.stringify(ask));
+  const kept = override.list_meeting_docs().meetings.slice(1); override.list_meeting_docs = () => ({ success: true, meetings: kept });
+  await page.evaluate(() => { const keep = window.confirm; window.confirm = () => true; document.querySelector('#meetingList .btn-danger').click(); window.confirm = keep; });
+  await page.waitForTimeout(800);
+  const left = await page.evaluate(() => document.querySelectorAll('#meetingList .file-row').length);
+  if (JSON.stringify(dels().map((x) => x.body)) !== JSON.stringify([{ p_id: 'MTG-0009' }]) || left !== 3) fail('删除档案不对：' + JSON.stringify([dels(), left]));
+  ['get_finance_report_preview', 'get_finance_signatures', 'get_finance_report_for_meeting', 'save_generated_report', 'get_ministry_report_source', 'list_meeting_docs', 'delete_meeting_doc'].forEach((k) => delete override[k]);
   }
 
   // ---------- 2026-12-23 修正 ----------

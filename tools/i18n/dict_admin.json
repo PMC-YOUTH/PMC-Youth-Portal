@@ -1515,5 +1515,13 @@
 "已存档 Word": "Archived Word",
 "下载": "Download",
 "还没存档。先下载 Word 过目；这次存档只会有 Word，没有 PDF。": "Not archived yet. Download the Word file to review; this archive will only have Word, no PDF.",
-"PDF 跟 Word 的内容和签名一样，但 PDF 是图片，不能选字；Word 档是楷体，要修改或要最漂亮的版本就用 Word。": "The PDF has the same content and signatures as the Word file, but it is an image, so text can't be selected. The Word file uses KaiTi; use Word to edit or for the best-looking version."
+"PDF 跟 Word 的内容和签名一样，但 PDF 是图片，不能选字；Word 档是楷体，要修改或要最漂亮的版本就用 Word。": "The PDF has the same content and signatures as the Word file, but it is an image, so text can't be selected. The Word file uses KaiTi; use Word to edit or for the best-looking version.",
+"存错或不要的，按「删除」：行政组可以删，自己上传的自己也可以删；财政报告只有财政、查账或存档的人可以删。": "Saved by mistake or no longer needed? Press \"Delete\": the Admin group can delete, and you can delete what you uploaded yourself. Finance reports can only be deleted by the treasurer, the auditor or whoever archived them.",
+"确定要删除这份档案吗？": "Delete this file?",
+"删除后所有职员都不会再看到。": "After deleting, no staff member will see it any more.",
+"档案已删除。": "File deleted.",
+"找不到这份档案。": "File not found.",
+"这份档案已经删除了。": "This file has already been deleted.",
+"财政报告只有财政、查账、管理员或存档的人可以删除。": "Finance reports can only be deleted by the treasurer, the auditor, an administrator or whoever archived them.",
+"只有行政组或上传的人可以删除。": "Only the Admin group or the uploader can delete this."
 }
