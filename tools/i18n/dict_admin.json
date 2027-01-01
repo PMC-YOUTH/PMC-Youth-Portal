@@ -1523,5 +1523,8 @@
 "找不到这份档案。": "File not found.",
 "这份档案已经删除了。": "This file has already been deleted.",
 "财政报告只有财政、查账、管理员或存档的人可以删除。": "Finance reports can only be deleted by the treasurer, the auditor, an administrator or whoever archived them.",
-"只有行政组或上传的人可以删除。": "Only the Admin group or the uploader can delete this."
+"只有行政组或上传的人可以删除。": "Only the Admin group or the uploader can delete this.",
+"已经过了的节目": "Past programs",
+"「节目事奉」的清单从最近的节目排到年尾，过了的自动排到最下面。": "The \"Programs\" list runs from the next program to the end of the year; past ones move to the bottom automatically.",
+"：契友资料、生日。年龄照年份算，超过 30 岁的在 1 月 1 日自动转到「不活跃」（超龄）。": ": member details and birthdays. Age is counted by year; anyone over 30 moves to \"Inactive\" (over age) automatically on 1 January."
 }

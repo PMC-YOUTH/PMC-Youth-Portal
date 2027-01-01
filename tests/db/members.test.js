@@ -75,6 +75,19 @@ test('超龄：设了年龄上限后，超龄的活跃契友自动改成不活�
   });
 });
 
+test('年龄照年份算：今年满 31 的 1 月 1 日起就自动升团，不等生日；今年满 30 的留着', async () => {
+  await tx(U.chair, async (c) => {
+    const y = (await asOwner(c, 'select extract(year from private.today())::int y'))[0].y;
+    await asOwner(c, `insert into public.members (name, birthday) values ('年尾生甲', $1), ('年头生乙', $2), ('年尾生丙', $3)`, [`${y - 31}-12-31`, `${y - 31}-01-01`, `${y - 30}-12-31`]);
+    const d = (await c.query('select public.list_members() r')).rows[0].r;
+    assert.strictEqual(d.ageLimit, 30, '预设上限 30');
+    const of = (n) => { const m = d.members.find((x) => x['姓名'] === n); return [m['年龄'], m['状态'], m['状态原因']]; };
+    assert.deepStrictEqual(of('年尾生甲'), ['31', 'INACTIVE', '超龄']);
+    assert.deepStrictEqual(of('年头生乙'), ['31', 'INACTIVE', '超龄']);
+    assert.deepStrictEqual(of('年尾生丙'), ['30', 'ACTIVE', '']);
+  });
+});
+
 test('会议记录：职员可以登记，卸任的人只能看', async () => {
   await tx(U.faith, async (c) => {
     const r = (await c.query('select public.save_meeting_doc($1) r', [{ date: '2026-05-01', name: '第三次职员会', type: '会议记录', path: '2026/1700000000-abc.pdf' }])).rows[0].r;

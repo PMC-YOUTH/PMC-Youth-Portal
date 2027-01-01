@@ -428,6 +428,20 @@ const publicData = { success: true, weekEvents: [], monthEvents: [], reports: []
   await page.evaluate(() => loadData()); await page.waitForTimeout(800);
   const rows = await page.evaluate(() => { renderMeetings(); return [...document.querySelectorAll('#meetingList .file-row')].map((r) => [...r.querySelectorAll('a')].map((a) => a.textContent + '|' + (new URL(a.href).searchParams.get('download') || '-'))); });
   if (JSON.stringify(rows) !== JSON.stringify([['下载 Word|甲：预算案.docx'], ['打开|-', '下载 PDF|乙议案.pdf', '下载 Word|乙议案.docx'], ['下载 Word|丙.docx'], ['打开|-']])) fail('档案按钮不对：' + JSON.stringify(rows));
+  // 节目清单：今天 → 以后 → 没有日期，过了的排最下面（刚过的在最底）；年龄照年份算
+  {
+    const r = await page.evaluate(() => {
+      const keep = adminData.events, day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T00:00:00'; };
+      adminData.events = [['远', 200], ['刚过', -1], ['今天', 0], ['很久以前', -90], ['下星期', 7], ['没日期', null]].map((x, i) => ({ '节目编号': 'E' + i, '节目名称': x[0], '日期': x[1] === null ? '' : day(x[1]), '状态': 'ACTIVE' }));
+      renderEvents();
+      const order = [...document.querySelectorAll('#eventList > *')].map((n) => n.classList.contains('list-sep') ? n.textContent : n.querySelector('[data-noi18n]').textContent);
+      adminData.events = keep; renderEvents();
+      const y = new Date().getFullYear();
+      return { order, ages: [ageOf(new Date(y - 31, 11, 31)), ageOf(new Date(y - 30, 0, 1))] };
+    });
+    if (JSON.stringify(r.order) !== JSON.stringify(['今天', '下星期', '远', '没日期', '已经过了的节目（2）', '很久以前', '刚过'])) fail('节目排序不对：' + JSON.stringify(r.order));
+    if (JSON.stringify(r.ages) !== '[31,30]') fail('年龄不对：' + JSON.stringify(r.ages));
+  }
   // 删除：只有可以删的那份有按钮；先确认；删了从清单消失。手机宽度不能超出画面
   await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((o) => o.classList.remove('show')); showSection('meetings'); });
   const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(300);
